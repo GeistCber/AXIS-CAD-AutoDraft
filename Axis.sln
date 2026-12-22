@@ -1,0 +1,42 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Axis.Start", "app\Axis.Start.csproj", "{B48C973A-F4AB-440E-B982-C20B717E8881}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Axis.AutoCAD", "plugin\Axis.AutoCAD.csproj", "{E00DFAB6-DDA6-4256-B48C-C551D4BDECA8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Engine", "Engine", "{ECA65427-1013-445E-AA61-31702DBD668A}"
+ ProjectSection(SolutionItems) = preProject
+  engine\features.py = engine\features.py
+  engine\geometry.py = engine\geometry.py
+  engine\sheet.py = engine\sheet.py
+  engine\export.py = engine\export.py
+  requirements.txt = requirements.txt
+ EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Verification", "Verification", "{088CDCCC-A905-40EA-9BF3-1CB746A7D885}"
+ ProjectSection(SolutionItems) = preProject
+  tools\check.py = tools\check.py
+  tools\interface.py = tools\interface.py
+  tools\specimen.py = tools\specimen.py
+  tools\host.scr = tools\host.scr
+  README.md = README.md
+ EndProjectSection
+EndProject
+Global
+ GlobalSection(SolutionConfigurationPlatforms) = preSolution
+  Debug|x64 = Debug|x64
+  Release|x64 = Release|x64
+ EndGlobalSection
+ GlobalSection(ProjectConfigurationPlatforms) = postSolution
+  {B48C973A-F4AB-440E-B982-C20B717E8881}.Debug|x64.ActiveCfg = Debug|x64
+  {B48C973A-F4AB-440E-B982-C20B717E8881}.Debug|x64.Build.0 = Debug|x64
+  {B48C973A-F4AB-440E-B982-C20B717E8881}.Release|x64.ActiveCfg = Release|x64
+  {B48C973A-F4AB-440E-B982-C20B717E8881}.Release|x64.Build.0 = Release|x64
+  {E00DFAB6-DDA6-4256-B48C-C551D4BDECA8}.Debug|x64.ActiveCfg = Debug|x64
+  {E00DFAB6-DDA6-4256-B48C-C551D4BDECA8}.Debug|x64.Build.0 = Debug|x64
+  {E00DFAB6-DDA6-4256-B48C-C551D4BDECA8}.Release|x64.ActiveCfg = Release|x64
+  {E00DFAB6-DDA6-4256-B48C-C551D4BDECA8}.Release|x64.Build.0 = Release|x64
+ EndGlobalSection
+EndGlobal

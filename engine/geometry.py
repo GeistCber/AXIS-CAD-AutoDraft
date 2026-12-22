@@ -1,0 +1,242 @@
+"""STEP in millimetres -> analytic features, indexed shaded mesh, projections and a true section."""
+import json
+import math
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.BRepGProp import BRepGProp
+from OCP.BRepLib import BRepLib_ToolTriangulatedShape
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.Bnd import Bnd_Box
+from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+from OCP.GProp import GProp_GProps
+from OCP.HLRAlgo import HLRAlgo_Projector
+from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape, HLRBRep_Algo, HLRBRep_HLRToShape
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_Reader
+from OCP.TopAbs import TopAbs_FACE,TopAbs_SOLID,TopAbs_EDGE,TopAbs_REVERSED
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import TopoDS
+from OCP.gp import gp_Ax2,gp_Dir,gp_Pln,gp_Pnt,gp_Trsf
+
+from .features import identify
+
+# View basis vectors, X cross Y gives the outward viewing direction.
+FRAMES={
+    "Z":((1,0,0),(0,1,0),(0,0,1)),
+    "-Z":((1,0,0),(0,-1,0),(0,0,-1)),
+    "-Y":((1,0,0),(0,0,1),(0,-1,0)),
+    "Y":((-1,0,0),(0,0,1),(0,1,0)),
+    "X":((0,1,0),(0,0,1),(1,0,0)),
+    "-X":((0,-1,0),(0,0,1),(-1,0,0))
+}
+
+
+def walk(shape,kind):
+    if shape.IsNull():
+        return
+    it=TopExp_Explorer(shape,kind)
+    while it.More():
+        yield it.Current()
+        it.Next()
+
+
+def bounds(s):
+    b=Bnd_Box()
+    BRepBndLib.AddOptimal_s(s,b,False,False)
+    if b.IsVoid():
+        raise ValueError("没有可量测的实体边界。请从原 CAD 导出含精确曲面的 STEP 实体，纯三角网格无法标注。")
+    lo,hi=np.array(b.Get()).reshape(2,3)
+    return (hi+lo)/2,hi-lo
+
+
+def read(path,axis,choices=None):
+    reader=STEPControl_Reader()
+    if reader.ReadFile(str(path))!=IFSelect_RetDone or not reader.TransferRoots():
+        raise ValueError("STEP 无法读取，请检查文件是否完整")
+    solids=list(walk(reader.OneShape(),TopAbs_SOLID))
+    if len(solids)!=1:
+        raise ValueError(f"需要 1 个实体，当前文件有 {len(solids)} 个。请先导出单个零件。")
+    solid=solids[0]
+    center,size=bounds(solid)
+    if min(size)<.001 or max(size)>1e6 or not np.isfinite(size).all():
+        raise ValueError("实体尺寸超出工作范围")
+    def oriented(key):
+        mat=np.array(FRAMES[key],dtype=float)
+        tr=gp_Trsf()
+        tr.SetValues(*np.column_stack((mat,-mat@center)).ravel())
+        return BRepBuilderAPI_Transform(solid,tr,False).Shape(),key,np.abs(mat)@size,center
+
+    # Reuse one STEP translation. Rigid rotations only change the location of
+    # the shape. Expensive projection and meshing run for the chosen view only.
+    if axis!="auto" and choices is None:
+        return oriented(axis)
+    candidates=[]
+    for key in ("X","-Y","Z"):
+        local,_,dims,_=oriented(key)
+        groups,_,_=identify(TopoDS.Face_s(f) for f in walk(local,TopAbs_FACE))
+        points={tuple(p) for g in groups for p in g["pts"]}
+        candidates.append(dict(axis=key,positions=len(points),segments=sum(g["count"] for g in groups),
+                               groups=len(groups),thickness=round(float(dims[2]),6)))
+    # One counterbore can have several depths at a single XY position.
+    best=max(candidates,key=lambda c:(c["positions"],c["segments"],-c["thickness"]))
+    if choices is not None:
+        choices.extend(candidates)
+    return oriented(best["axis"] if axis=="auto" else axis)
+
+
+def triangulate(faces,groups,path):
+    face_id={f:h["id"] for h in groups for f in h["faces"]}
+    pos=[]
+    idx=[]
+    for fid,face in enumerate(faces):
+        loc=TopLoc_Location()
+        tri=BRep_Tool.Triangulation_s(face,loc)
+        if not tri or tri.NbTriangles()==0:
+            continue
+        BRepLib_ToolTriangulatedShape.ComputeNormals_s(face,tri)
+        tr=loc.Transformation()
+        reverse=face.Orientation()==TopAbs_REVERSED
+        base=len(pos)-1
+        for i in range(1,tri.NbNodes()+1):
+            p=tri.Node(i).Transformed(tr)
+            n=tri.Normal(i).Transformed(tr)
+            if reverse:
+                n.Reverse()
+            pos.append((*p.Coord(),*n.Coord(),face_id.get(fid,0)))
+        for i in range(1,tri.NbTriangles()+1):
+            a,b,c=tri.Triangle(i).Get()
+            idx.append((a+base,c+base,b+base) if reverse else (a+base,b+base,c+base))
+    if not idx:
+        raise ValueError("实体没有可显示的三角面")
+    with path.open("wb") as f:
+        np.asarray([len(pos),len(idx)],dtype="<u4").tofile(f)
+        np.asarray(pos,dtype="<f4").tofile(f)
+        np.asarray(idx,dtype="<u4").tofile(f)
+    return len(idx)
+
+
+def paths(segments):
+    # Join discretized edges into polylines to retain dash phase and keep DXF small.
+    links=defaultdict(set)
+    for a,b in segments:
+        if a!=b:
+            links[a].add(b)
+            links[b].add(a)
+    chains=[]
+    keys=sorted(links,key=lambda a:len(links[a])==2)
+    for start in keys:
+        while links[start]:
+            line=[start]
+            curr=start
+            while links[curr]:
+                end=links[curr].pop()
+                links[end].remove(curr)
+                line.append(end)
+                curr=end
+                if len(links[curr])!=1 or curr==start:
+                    break
+            chains.append(line)
+    return chains
+
+
+def exact(s,normal,span):
+    algo=HLRBRep_Algo()
+    algo.Add(s)
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(1,0,0))))
+    algo.Update()
+    algo.Hide()
+    out=HLRBRep_HLRToShape(algo)
+    def lines(shapes):
+        result=[]
+        for compound in shapes:
+            for edge in walk(compound,TopAbs_EDGE):
+                c=BRepAdaptor_Curve(TopoDS.Edge_s(edge))
+                gen=GCPnts_QuasiUniformDeflection(c,max(.0002,span*.00006))
+                if gen.IsDone():
+                    p=(gen.Value(i) for i in range(1,gen.NbPoints()+1))
+                    result.append([(round(q.X(),5),round(q.Y(),5)) for q in p])
+        return result
+    return dict(v=lines([out.VCompound(),out.OutLineVCompound(),out.Rg1LineVCompound()]),
+                h=lines([out.HCompound(),out.OutLineHCompound()]))
+
+
+def project(s,normal):
+    algo=HLRBRep_PolyAlgo()
+    algo.Load(s)
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(1,0,0))))
+    algo.Update()
+    out=HLRBRep_PolyHLRToShape()
+    out.Update(algo)
+
+    def lines(shapes):
+        for compound in shapes:
+            for edge in walk(compound,TopAbs_EDGE):
+                c=BRepAdaptor_Curve(TopoDS.Edge_s(edge))
+                a,b=(c.Value(t) for t in (c.FirstParameter(),c.LastParameter()))
+                yield (round(a.X(),4),round(a.Y(),4)),(round(b.X(),4),round(b.Y(),4))
+    visible=set(tuple(sorted(seg)) for seg in lines([out.VCompound(),out.OutLineVCompound()]))
+    hidden=set(tuple(sorted(seg)) for seg in lines([out.HCompound(),out.OutLineHCompound()]))
+    return dict(v=paths(visible),h=paths(hidden-visible))
+
+
+def section(s,y,span):
+    cut=BRepAlgoAPI_Section(s,gp_Pln(gp_Pnt(0,y,0),gp_Dir(0,1,0)))
+    if not cut.IsDone():
+        return []
+    curves=[]
+    for e in walk(cut.Shape(),TopAbs_EDGE):
+        c=BRepAdaptor_Curve(TopoDS.Edge_s(e))
+        gen=GCPnts_QuasiUniformDeflection(c,max(.0005,span*.00005))
+        if not gen.IsDone():
+            return []
+        points=[gen.Value(i) for i in range(1,gen.NbPoints()+1)]
+        curves.append([(round(p.X(),5),round(p.Z(),5)) for p in points])
+    return curves
+
+
+def process(path,folder,axis="auto",progress=print):
+    folder=Path(folder)
+    folder.mkdir(exist_ok=True,parents=True)
+    progress("读取 STEP 实体")
+    choices=[]
+    shape,axis,size,origin=read(path,axis,choices)
+    faces=[TopoDS.Face_s(f) for f in walk(shape,TopAbs_FACE)]
+    progress("合并同轴面 · 核对分度")
+    groups,off,partial=identify(faces)
+    w,h,d=size
+    central=[g for g in groups if g["count"]==1 and math.hypot(*g["pts"][0])<min(w,h)*.15]
+    datum=max(central,key=lambda g:g["dia"])["pts"][0] if central else [0.,0.]
+    props=GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape,props)
+    progress("建立三维网格")
+    BRepMesh_IncrementalMesh(shape,max(.002,max(size)*.00018),False,.11,True)
+    ntri=triangulate(faces,groups,folder/"part.bin")
+    progress("投影主视图 · 计算遮挡")
+    use_exact=len(faces)<=1900
+    def view(direction):
+        return exact(shape,direction,max(size)) if use_exact else project(shape,direction)
+    top=view((0,0,1))
+    progress("投影侧视图 · 生成剖面")
+    front=view((0,-1,0))
+    sec=section(shape,datum[1],max(size))
+    data=dict(size=size.round(6).tolist(),axis=axis,choices=choices,origin=origin.round(6).tolist(),faces=len(faces),
+              volume=round(abs(props.Mass()),3),triangles=ntri,groups=groups,datum=datum,off=off,
+              partial=partial,top=top,front=front,section=sec,exact=use_exact)
+    (folder/"part.json").write_text(json.dumps(data,separators=(",",":")),encoding="utf-8")
+    return data
+
+
+if __name__=="__main__":
+    import sys
+    import time
+    start=time.perf_counter()
+    result=process(*sys.argv[1:],progress=lambda m:print(m,flush=True))
+    print("done",result["faces"],result["triangles"],result["axis"],round(time.perf_counter()-start,2))

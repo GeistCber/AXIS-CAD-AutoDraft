@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AXIS 轴线 · STEP 工程图工作台</title>
+<link rel="stylesheet" href="/desk.css">
+<link rel="icon" href="/mark.svg">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="mark.svg" width="35" height="35" alt="">AXIS<span>轴线</span></div>
+  <div class="divider"></div>
+  <label class="source"><i data-icon="box"></i><select id="samples" aria-label="切换零件"></select><i data-icon="down"></i></label>
+  <span class="local"><b></b>本地运行</span>
+  <button id="import"><i data-icon="plus"></i>导入 STEP</button><input id="file" type="file" accept=".step,.stp" hidden>
+  <button id="export" class="primary"><i data-icon="download"></i>导出图纸</button>
+</header>
+<main>
+  <section class="model">
+    <div class="bar">
+      <h2><i data-icon="box"></i>三维模型</h2>
+      <div class="modes">
+        <button class="chosen" id="orbit">轴测</button><button id="plan">俯视</button><button id="slice">剖切</button>
+      </div>
+      <button class="icon" id="guide" aria-pressed="true" title="显示或隐藏特征投影"><i data-icon="focus"></i></button>
+    </div>
+    <div class="viewport">
+      <canvas id="mesh"></canvas><svg id="overlay"></svg>
+      <div class="filelabel"><strong id="modelTitle"></strong><span id="bbox"></span></div>
+      <div class="sliceBar" hidden><span>Y</span><input type="range" id="plane" min="-49" max="49" step=".1" aria-label="剖切位置"><output id="depth"></output></div>
+      <div class="hint" id="hint"><i data-icon="mouse"></i>拖动旋转　滚轮缩放</div>
+    </div>
+    <aside>
+      <div class="featureHead"><h2>孔段索引 <em id="num"></em></h2><span id="included"></span><button id="manage">选择标注<i data-icon="right"></i></button></div>
+      <div id="tabs"></div>
+      <div id="info"></div>
+    </aside>
+  </section>
+  <section class="drawing">
+    <div class="bar">
+      <h2><i data-icon="sheet"></i>工程图</h2>
+      <div class="modes"><button id="annotated" class="chosen">自动标注</button><button id="blank">仅轮廓</button></div>
+      <label><input type="checkbox" id="centers" checked>中心线</label>
+      <label><input type="checkbox" id="hidden">隐藏线</label>
+      <button id="settings"><i data-icon="settings"></i>图纸设置</button>
+    </div>
+    <div class="paperSpace" id="space">
+      <div id="paper"></div>
+    </div>
+    <div class="sheetStatus">
+      <span class="tag">A3</span><strong id="scale"></strong><span id="count"></span>
+      <select hidden id="page" aria-label="切换图纸页"></select>
+      <button id="locate" hidden aria-pressed="false" title="放大当前孔组和引线，再次点击查看整张图"><i data-icon="focus"></i><span>定位标注</span></button>
+      <div class="zoom">
+        <button class="icon" id="minus" title="缩小"><i data-icon="minus"></i></button><button id="ratio" title="还原缩放">100%</button>
+        <button class="icon" id="plus" title="放大"><i data-icon="plus"></i></button>
+        <button class="icon" id="fit" title="适合窗口"><i data-icon="expand"></i></button>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <span><b></b><span id="status">等待模型</span></span><span id="summary"></span><span id="projection"></span>
+  <button id="help"><i data-icon="help"></i>使用说明</button>
+</footer>
+<div id="busy" hidden><div><div class="loader"></div><h3 id="progress"></h3><p id="sub"></p></div></div>
+<div id="drop" hidden>松开导入 STEP 单零件</div>
+<div id="toast" hidden role="alert"></div>
+<dialog id="modal">
+  <div class="dialogTitle"><h3 id="caption"></h3><button id="close" class="icon" title="关闭"><i data-icon="close"></i></button></div>
+  <div id="content"></div>
+</dialog>
+<script type="module" src="/desk.js"></script>
+</body>
+</html>

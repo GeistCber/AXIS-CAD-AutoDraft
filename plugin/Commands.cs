@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Autodesk.AutoCAD.ApplicationServices.Core;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
+
+[assembly: CommandClass(typeof(Axis.Host.Commands))]
+[assembly: ExtensionApplication(typeof(Axis.Host.Review))]
+namespace Axis.Host
+{
+    public sealed class Commands
+    {
+        static readonly string Bin = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        static readonly string Root = Path.GetFullPath(Path.Combine(Bin, @"..\.."));
+        static string Latest => Path.Combine(Root, "out", "latest.dxf");
+
+        [CommandMethod("AXISOPEN", CommandFlags.Session)]
+        public void OpenDesk()
+        {
+            Process.Start(new ProcessStartInfo(Path.Combine(Bin, "Axis.Start.exe")) { WorkingDirectory = Root });
+        }
+
+        [CommandMethod("AXISFOCUS", CommandFlags.Modal | CommandFlags.NoUndoMarker)]
+        public void FocusSheet() => Review.Open();
+
+        [CommandMethod("AXISIN", CommandFlags.Modal)]
+        public void Import()
+        {
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            var db = doc.Database;
+            var ed = doc.Editor;
+            if (!File.Exists(Latest)) { ed.WriteMessage("\nAXIS: 请用 AXISOPEN 打开工作台，先导出一套图纸。"); return; }
+            if (db.Insunits != UnitsValue.Millimeters && db.Insunits != UnitsValue.Undefined)
+            { ed.WriteMessage("\nAXIS: 请打开以毫米为单位的图纸后再导入。"); return; }
+            if (!db.TileMode) { ed.WriteMessage("\nAXIS: 请先切换到模型空间。"); return; }
+            try
+            {
+                bool blank;
+                int count=0;
+                var dimensions=new List<ObjectId>();
+                var frame=new Extents3d();
+                bool hasFrame=false;
+                using (var source = ReadSource())
+                using (var tx = db.TransactionManager.StartTransaction())
+                {
+                    var target = (BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForRead);
+                    blank=!target.Cast<ObjectId>().Any();
+                    var basePoint = Point3d.Origin;
+                    if (!blank)
+                    {
+                        var point = ed.GetPoint("\n指定图纸左下角位置，Esc 取消: ");
+                        if (point.Status != PromptStatus.OK) return;
+                        basePoint = point.Value.TransformBy(ed.CurrentUserCoordinateSystem);
+                    }
+                    ObjectId[] src;
+                    using (var from = source.TransactionManager.StartOpenCloseTransaction())
+                    {
+                        var model = (BlockTableRecord)from.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(source), OpenMode.ForRead);
+                        src=model.Cast<ObjectId>().ToArray();
+                        from.Commit();
+                    }
+                    using (var ids = new ObjectIdCollection(src))
+                    using (var map = new IdMapping())
+                    {
+                        source.WblockCloneObjects(ids, target.ObjectId, map, DuplicateRecordCloning.Ignore, false);
+                        foreach (ObjectId id in ids)
+                        {
+                            var pair=map[id];
+                            if (!pair.IsCloned) continue;
+                            var entity=(Entity)tx.GetObject(pair.Value,basePoint==Point3d.Origin ? OpenMode.ForRead : OpenMode.ForWrite);
+                            if (basePoint != Point3d.Origin) entity.TransformBy(Matrix3d.Displacement(basePoint-Point3d.Origin));
+                            count++;
+                            if (entity is Dimension) dimensions.Add(pair.Value);
+                            if (blank && entity is Curve && entity.Layer=="AX_FRAME")
+                            {
+                                frame.AddExtents(entity.GeometricExtents);
+                                hasFrame=true;
+                            }
+                        }
+                        if (count != ids.Count) throw new InvalidOperationException("对象数量不一致，已放弃导入。");
+                    }
+                    // A DXF side database can supply definitions without live *D graphics.
+                    // Rebuild after ID translation and displacement, in the active database.
+                    foreach (var id in dimensions)
+                    {
+                        var dim=(Dimension)tx.GetObject(id,OpenMode.ForWrite);
+                        if (dim is DiametricDimension)
+                        {
+                            // AutoCAD includes the diameter sign in the measured value.
+                            // Accept older AXIS DXFs that also carried an explicit sign.
+                            dim.DimensionText=dim.DimensionText.Replace("%%c<>","<>").Replace("%%C<>","<>").Replace("Ø<>","<>");
+                            dim.Dimtad=0;
+                            dim.Dimtofl=false;
+                        }
+                        dim.RecomputeDimensionBlock(true);
+                        dim.RecordGraphicsModified(true);
+                        if (!HasGraphics(tx,dim))
+                            throw new InvalidDataException("标注未生成尺寸线或文字，导入已回滚。");
+                    }
+                    tx.Commit();
+                }
+                ed.WriteMessage($"\nAXIS_IMPORTED entities={count} dimensions={dimensions.Count} mm");
+                if (blank && hasFrame)
+                {
+                    FitSheet(ed,frame);
+                    Application.SetSystemVariable("GRIDMODE",(short)0);
+                }
+                ed.Regen();
+                using (var verify=db.TransactionManager.StartOpenCloseTransaction())
+                {
+                    int shown=dimensions.Count(id=>HasGraphics(verify,(Dimension)verify.GetObject(id,OpenMode.ForRead)));
+                    ed.WriteMessage($"\nAXIS_GRAPHICS ready={shown}/{dimensions.Count}\n");
+                    if (shown!=dimensions.Count) throw new InvalidDataException("提交后标注图形异常，请检查当前图。");
+                }
+                ed.UpdateScreen();
+            }
+            catch (System.Exception e) { ed.WriteMessage("\nAXIS_ERROR " + e.Message); }
+        }
+
+        static bool HasGraphics(Transaction tx, Dimension dim)
+        {
+            var id=dim.DimBlockId;
+            if (!dim.Visible || id.IsNull || !id.IsValid || id.IsErased) return false;
+            var layer=(LayerTableRecord)tx.GetObject(dim.LayerId,OpenMode.ForRead);
+            if (layer.IsOff || layer.IsFrozen) return false;
+            var block=(BlockTableRecord)tx.GetObject(id,OpenMode.ForRead);
+            bool text=false, line=false;
+            foreach (ObjectId child in block)
+            {
+                var item=(Entity)tx.GetObject(child,OpenMode.ForRead);
+                if (!item.Visible) continue;
+                text |= item is MText mt && !string.IsNullOrWhiteSpace(mt.Contents) ||
+                        item is DBText dt && !string.IsNullOrWhiteSpace(dt.TextString);
+                line |= item is Line l && l.Length>1e-8 || item is Polyline p && p.Length>1e-8;
+                if (text && line) return true;
+            }
+            return false;
+        }
+
+        static void FitSheet(Editor ed,Extents3d bounds)
+        {
+            // Reserve space under the sheet for a floating command history. Never
+            // execute nested zoom commands while the clone transaction is active.
+            using (var view=ed.GetCurrentView())
+            {
+                if (view.Height<=0 || view.Width<=0) return;
+                var aspect=view.Width/view.Height;
+                var size=bounds.MaxPoint-bounds.MinPoint;
+                if (size.X<=0 || size.Y<=0) return;
+                var center=bounds.MinPoint+size*.5;
+                double height=Math.Max(size.Y/.68,size.X*1.07/aspect);
+                view.ViewDirection=Vector3d.ZAxis;
+                view.ViewTwist=0;
+                view.Target=Point3d.Origin;
+                view.CenterPoint=new Point2d(center.X,center.Y-.137*height);
+                view.Height=height;
+                view.Width=height*aspect;
+                ed.SetCurrentView(view);
+            }
+        }
+
+        [CommandMethod("AXISDWG", CommandFlags.Modal)]
+        public void WriteDrawing()
+        {
+            var editor=Application.DocumentManager.MdiActiveDocument.Editor;
+            try
+            {
+                var file=new FileInfo(Latest);
+                if (!file.Exists) throw new FileNotFoundException("请先从工作台导出。");
+                var expected=File.ReadAllBytes(file.FullName);
+                var origin=file.Directory.EnumerateDirectories().Where(d=>!d.Name.StartsWith("."))
+                    .Select(d=>new FileInfo(Path.Combine(d.FullName,"sheet.dxf")))
+                    .Where(f=>f.Exists && f.Length==file.Length)
+                    .OrderByDescending(f=>f.LastWriteTimeUtc)
+                    .FirstOrDefault(f=>File.ReadAllBytes(f.FullName).SequenceEqual(expected));
+                if (origin==null) throw new FileNotFoundException("无法定位对应的导出目录，请重新导出。");
+                var dest=Path.ChangeExtension(origin.FullName,".dwg");
+                if (File.Exists(dest))
+                    dest=Path.Combine(origin.DirectoryName,"sheet_"+DateTime.Now.ToString("HHmmssfff")+".dwg");
+                if (File.Exists(dest)) throw new IOException("目标图纸已存在。");
+                using (var source=ReadSource(origin.FullName))
+                {
+                    source.SaveAs(dest,DwgVersion.AC1032);
+                }
+                using (var check=new Database(false,true))
+                {
+                    check.ReadDwgFile(dest,FileOpenMode.OpenForReadAndAllShare,true,null);
+                    using (var tr=check.TransactionManager.StartTransaction())
+                    {
+                        var model=(BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(check),OpenMode.ForRead);
+                        int count=model.Cast<ObjectId>().Count(id=>tr.GetObject(id,OpenMode.ForRead) is Dimension);
+                        if (check.Insunits!=UnitsValue.Millimeters) throw new InvalidDataException("DWG 单位异常。");
+                        editor.WriteMessage($"\nAXIS_DWG_REOPENED dimensions={count} mm file={dest}");
+                        tr.Commit();
+                    }
+                }
+            }
+            catch (System.Exception e) { editor.WriteMessage("\nAXIS_ERROR " + e.Message); }
+        }
+
+        static Database ReadSource(string path=null)
+        {
+            var source = new Database(false,true);
+            try
+            {
+                source.DxfIn(path ?? Latest, null);
+                return source;
+            }
+            catch { source.Dispose(); throw; }
+        }
+
+        [CommandMethod("AXISCHECK")]
+        public void Check()
+        {
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            try
+            {
+              using (var tr=doc.Database.TransactionManager.StartTransaction())
+              {
+                var model=(BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database),OpenMode.ForRead);
+                var dims=model.Cast<ObjectId>().Select(id=>tr.GetObject(id,OpenMode.ForRead) as Dimension)
+                     .Where(d=>d!=null && d.Layer=="AX_DIM").ToList();
+                // Newly cloned dimensions may have no cached measurement. Ask AutoCAD to
+                // compute it in a writable transaction, then discard the cache changes.
+                var values=string.Join(", ",dims.Select(d=>{
+                    tr.GetObject(d.ObjectId,OpenMode.ForWrite);
+                    return d.Measurement.ToString("0.####",CultureInfo.InvariantCulture);
+                }));
+                doc.Editor.WriteMessage($"\nAXIS_CHECK dimensions={dims.Count} measured_mm=[{values}]");
+                if (Environment.GetEnvironmentVariable("AXIS_TRACE_LEADERS")=="1")
+                {
+                    int index=0;
+                    foreach (var dim in dims.OfType<DiametricDimension>())
+                    {
+                        var block=(BlockTableRecord)tr.GetObject(dim.DimBlockId,OpenMode.ForRead);
+                        foreach (ObjectId id in block)
+                        {
+                            var obj=(Entity)tr.GetObject(id,OpenMode.ForRead);
+                            if (!obj.Visible) continue;
+                            void Segment(Point3d a,Point3d b)
+                            {
+                                if (a.DistanceTo(b)>1e-7)
+                                    doc.Editor.WriteMessage(string.Format(CultureInfo.InvariantCulture,
+                                        "\nAXIS_EDGE {0} {1:F6} {2:F6} {3:F6} {4:F6}",index,a.X,a.Y,b.X,b.Y));
+                            }
+                            if (obj is Line line) Segment(line.StartPoint,line.EndPoint);
+                            if (obj is Polyline path)
+                                for (int i=1;i<path.NumberOfVertices;i++)
+                                    Segment(path.GetPoint3dAt(i-1),path.GetPoint3dAt(i));
+                        }
+                        index++;
+                    }
+                }
+                tr.Abort();
+              }
+            }
+            catch (System.Exception e) { doc.Editor.WriteMessage("\nAXIS_ERROR " + e.Message); }
+        }
+    }
+}

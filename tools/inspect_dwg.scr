@@ -1,0 +1,6 @@
+(command "_.NETLOAD" (getenv "AXIS_DLL"))
+AXISCHECK
+(princ (list "AXIS_VIEW" (getvar "VIEWCTR") (getvar "VIEWSIZE") (getvar "INSUNITS") (sslength (ssget "_X" '((410 . "Model"))))))
+_.QUIT
+_Yes
+

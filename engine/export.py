@@ -1,0 +1,196 @@
+"""Export a shared Sheet without rasterizing the geometry."""
+import csv
+import math
+import os
+from pathlib import Path
+
+from .sheet import COLORS,WIDTH,DASH
+
+
+def pdf(sheet,path):
+    from reportlab.pdfgen.canvas import Canvas
+    from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+    fonts=Path(os.environ.get("WINDIR","."))/"Fonts"
+    normal,bold="AxisSans","AxisBold"
+    if (fonts/"Deng.ttf").exists():
+        if normal not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(normal,str(fonts/"Deng.ttf")))
+            pdfmetrics.registerFont(TTFont(bold,str(fonts/"Dengb.ttf")))
+    else:
+        normal=bold="STSong-Light"
+        pdfmetrics.registerFont(UnicodeCIDFont(normal))
+    out=Canvas(str(path),pagesize=(420*mm,297*mm),pageCompression=1)
+    out.setTitle(sheet.title)
+    out.setAuthor("Axis")
+    for page in sheet.pages:
+        draw_page(page,out,normal,bold)
+        out.showPage()
+    out.save()
+
+
+def draw_page(sheet,out,normal,bold):
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.units import mm
+    out.scale(mm,mm)
+    out.setLineJoin(1)
+    out.setLineCap(1)
+    for kind,layer,v,g in sheet.objects:
+        if kind in ("row","hit"):
+            continue
+        color=HexColor(COLORS[layer])
+        out.setStrokeColor(color)
+        out.setFillColor(color)
+        out.setLineWidth(WIDTH[layer])
+        out.setDash(DASH.get(layer,[]))
+        if kind in ("fill","path"):
+            p=out.beginPath()
+            for line in ([v] if kind=="fill" else v):
+                if not line:
+                    continue
+                p.moveTo(line[0][0],297-line[0][1])
+                for x,y in line[1:]:
+                    p.lineTo(x,297-y)
+                if kind=="fill":
+                    p.close()
+            out.drawPath(p,stroke=int(kind=="path"),fill=int(kind=="fill"))
+        elif kind=="circle":
+            x,y,r=v
+            out.circle(x,297-y,r)
+        elif kind=="text":
+            x,y,val,h,align,angle,strong=v
+            out.saveState()
+            out.translate(x,297-y)
+            out.rotate(-angle)
+            out.setFont(bold if strong else normal,h)
+            method={"start":out.drawString,"end":out.drawRightString,"middle":out.drawCentredString}
+            method[align](0,-h*.335,val)
+            out.restoreState()
+
+
+def coordinates(sheet,path):
+    # UTF-8 BOM for Excel. Coordinates are in the selected view, not the input world.
+    with path.open("w",encoding="utf-8-sig",newline="") as f:
+        writer=csv.writer(f)
+        writer.writerow(["主视方向","孔段组","序号","X/mm","Y/mm","直径/mm","Z下界/mm","Z上界/mm","轴向跨度/mm",
+                         "分度圆直径/mm","相对+X角度/度","等分","分度圆心X/mm","分度圆心Y/mm"])
+        for h in sheet.groups:
+            p=h["pattern"]
+            def ang(pt):
+                a=math.degrees(math.atan2(pt[1]-p["center"][1],pt[0]-p["center"][0]))%360
+                return round(a,4)%360
+            for i,(x,y) in enumerate(sorted(h["pts"],key=ang if p else None)):
+                row=[sheet.data["axis"],h["label"],i+1,x,y,h["dia"],h["low"],h["high"],h["depth"]]
+                if p:
+                    row.extend([p["diameter"],ang((x,y)),"是" if p["equal"] else "否",*p["center"]])
+                else:
+                    row.extend([""]*5)
+                writer.writerow(row)
+
+
+def dxf(sheet,path):
+    import ezdxf
+    from ezdxf.enums import TextEntityAlignment as Align
+    # Create only the named styles used here. The generic preset also installs
+    # unrelated fonts and dimension styles which can trigger substitution on open.
+    doc=ezdxf.new("R2013",setup=False,units=ezdxf.units.MM)
+    doc.styles.get("Standard").dxf.font="simhei.ttf"
+    s=sheet.scale
+    doc.header["$MEASUREMENT"]=1
+    doc.header["$LTSCALE"]=1/s
+    doc.header["$LWDISPLAY"]=0
+    colors={"DIM":4,"LINE":7,"PITCH":3,"CUT":30,"HIDDEN":8,"CENTER":151,"HATCH":9,"NOTE":8}
+    for name in COLORS:
+        lt="CONTINUOUS"
+        if name in DASH:
+            lt="AX_"+name
+            parts=[x if i%2==0 else -x for i,x in enumerate(DASH[name])]
+            doc.linetypes.add(lt,[sum(DASH[name]),*parts])
+        weight=min((13,15,18,20,25,30,35,40,50),key=lambda w:abs(w-WIDTH[name]*100))
+        doc.layers.add("AX_"+name,color=colors.get(name,7),linetype=lt,lineweight=weight)
+    doc.styles.add("AX_CN",font="simhei.ttf")
+    style=doc.dimstyles.new("AX_MM",dxfattribs={"dimscale":1/s,"dimlfac":1,"dimdec":3,
+            "dimzin":8,"dimtxt":2.6,"dimasz":2,"dimexe":1.5,"dimexo":.9,"dimgap":.6,
+            "dimtad":1,"dimtxsty":"AX_CN","dimtih":0,"dimtoh":1,"dimdsep":46})
+    m=doc.modelspace()
+    span=420+432*(len(sheet.pages)-1)
+    for idx,page in enumerate(sheet.pages):
+        dxf_page(page,doc,m,Align,432*idx,style)
+    # The floating AutoCAD command history occupies the lower part of the view.
+    height=max(416,span*.68)
+    doc.set_modelspace_vport(height=height/s,center=(span/2/s,(148.5-.13*height)/s))
+    doc.viewports.get("*Active")[0].dxf.aspect_ratio=2.34
+    m.dxf.extmin=(8/s,8/s,0)
+    m.dxf.extmax=((span-8)/s,289/s,0)
+    doc.saveas(str(path))
+
+
+def dxf_page(sheet,doc,m,Align,offset,style):
+    s=sheet.scale
+    def pos(p):
+        return ((offset+p[0])/s,(297-p[1])/s)
+    def primitive(space,item):
+        kind,layer,v,g=item
+        attr={"layer":"AX_"+layer}
+        if kind=="path":
+            for line in v:
+                if len(line)<2:
+                    continue
+                if len(line)==2:
+                    space.add_line(pos(line[0]),pos(line[1]),dxfattribs=attr)
+                else:
+                    space.add_lwpolyline([pos(pt) for pt in line],dxfattribs=attr)
+        elif kind=="circle":
+            x,y,r=v
+            space.add_circle(pos((x,y)),r/s,dxfattribs=attr)
+        elif kind=="fill" and len(v)==3:
+            space.add_solid([pos(p) for p in v],dxfattribs=attr)
+        elif kind=="text":
+            x,y,val,h,align,angle,strong=v
+            a={"start":Align.MIDDLE_LEFT,"end":Align.MIDDLE_RIGHT,"middle":Align.MIDDLE_CENTER}[align]
+            space.add_text(val,height=h*.74/s,rotation=-angle,dxfattribs={**attr,"style":"AX_CN"}).set_placement(pos((x,y)),align=a)
+
+    native={dm["start"]:dm for dm in sheet.dims}
+    i=0
+    while i<len(sheet.objects):
+        if i not in native:
+            primitive(m,sheet.objects[i])
+            i+=1
+            continue
+        dm=native[i]
+        # Store true definition points and their nominal measurement in model millimetres.
+        # A custom anonymous display block preserves arrow and leader placement on import.
+        attr={"layer":"AX_DIM"}
+        if dm["kind"]=="linear":
+            ent=m.add_linear_dim(pos(dm["base"]),pos(dm["a"]),pos(dm["b"]),
+                            angle=90 if dm["vertical"] else 0,dimstyle=style.dxf.name,dxfattribs=attr)
+        else:
+            # The native diametric measurement already includes the diameter sign.
+            # DXF 15 is the chord end AutoCAD connects to the label. ezdxf
+            # assigns mpoint to DXF 10, the opposite end of that diameter.
+            opposite=tuple(2*c-t for c,t in zip(dm["center"],dm["tip"]))
+            ent=m.add_diameter_dim(pos(dm["center"]),mpoint=pos(opposite),dimstyle=style.dxf.name,
+                                   text=dm["prefix"]+"<>",dxfattribs=attr,
+                                   override={"dimtad":0,"dimtofl":0,"dimcen":0,"dimtih":1})
+            ent.commit()
+            ent.dimension.dxf.dimtype |= 128
+        dim=ent.dimension
+        if abs(dim.get_measurement()-dm["value"])>.0001:
+            raise ValueError("DXF 标注与几何实测不一致")
+        dim.dxf.text_midpoint=pos(dm["location"])
+        block=doc.blocks.new_anonymous_block(type_char="D")
+        dim.dxf.geometry=block.name
+        for item in sheet.objects[i:dm["end"]]:
+            primitive(block,item)
+        i=dm["end"]
+
+
+def export(sheet,folder):
+    folder=Path(folder)
+    folder.mkdir(exist_ok=True,parents=True)
+    pdf(sheet,folder/"sheet.pdf")
+    coordinates(sheet,folder/"holes.csv")
+    (folder/"sheet.svg").write_text("".join(sheet.svg()),encoding="utf-8")
+    dxf(sheet,folder/"sheet.dxf")

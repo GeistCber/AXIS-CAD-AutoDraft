@@ -1,0 +1,9 @@
+(command "_.NETLOAD" (getenv "AXIS_DLL"))
+AXISIN
+AXISFOCUS
+AXISCHECK
+AXISDWG
+_.ZOOM
+_Extents
+_.QUIT
+_Yes
