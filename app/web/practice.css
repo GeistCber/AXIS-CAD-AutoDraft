@@ -1,0 +1,94 @@
+/* Styles for the opt-in desk companion and the local course handbook. */
+#ax-coach,#ax-panel,#ax-pop,#axis-handbook{--ax-ink:#132e41;--ax-mute:#52697b;--ax-tint:#067b71;--ax-dark:#122a3e;--ax-edge:#d9e3e9;--ax-amber:#ffb465;--ax-mono:Consolas,"Cascadia Mono",monospace;font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ax-ink)}
+#ax-coach button,#ax-panel button,#axis-handbook button,#ax-pop{font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;border-radius:6px;padding:0;white-space:nowrap}
+:is(#ax-coach,#ax-panel,#axis-handbook) :is(button,a,summary):focus-visible{outline:3px solid #e18d25;outline-offset:2px}
+:is(#ax-coach,#ax-panel,#axis-handbook) p{margin:0}
+:is(#ax-coach,#ax-panel,#axis-handbook) :is(h2,h3){display:block;white-space:normal;margin:0}
+:is(#ax-coach,#ax-panel,#axis-handbook) code{font:14px/1.55 var(--ax-mono);overflow-wrap:anywhere}
+:is(#ax-coach,#ax-panel,#axis-handbook) .ax-note{font-size:13px;color:var(--ax-mute);margin-top:13px}
+:is(#ax-coach,#ax-panel,#axis-handbook) .ax-check{border-radius:8px;border-left:3px solid #0e9b8a;background:#eaf7f4;padding:11px 14px;margin:16px 0 0;color:#133d3e}
+.ax-check b{color:#09685e;font-size:13px;letter-spacing:1px}
+:is(#ax-coach,#axis-handbook) .ax-check p{margin-top:4px}
+.ax-path{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;padding:9px 13px;background:#edf2f7;margin-top:10px;border-radius:7px;color:#31506a}
+.ax-path span{font-weight:600;font-size:12px}
+.ax-path code{order:3;flex-basis:100%}
+:is(#ax-coach,#axis-handbook) .ax-path button{margin-left:auto;color:#006c95;font-size:13px}
+.ax-cmdset{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+:is(#ax-coach,#axis-handbook) .ax-cmdset button{background:#e5edf4;padding:5px 9px;font:600 14px var(--ax-mono);color:#165071}
+.ax-copyable{max-width:100%;height:30px;width:100%;font:14px var(--ax-mono)}
+.ax-part,.ax-cmd{border-bottom:1px solid var(--ax-edge);padding:17px 0;display:grid;grid-template-columns:36px 1fr;gap:10px}
+.ax-part b,.ax-pick b{color:var(--ax-tint);font:600 16px/1.6 var(--ax-mono)}
+.ax-part strong{font-size:16px}
+.ax-part code,.ax-part a{margin-left:16px;font:14px var(--ax-mono);color:#145e80}
+:is(#ax-panel,#axis-handbook) .ax-part p{color:var(--ax-mute);margin-top:4px}
+.ax-cmd{grid-template-columns:108px 1fr;align-items:start}
+:is(#ax-panel,#axis-handbook) .ax-cmd code{font-weight:bold;font-size:16px;color:#007567}
+body.ax-guided{--ax-dock:clamp(316px,22.5vw,372px);margin-right:var(--ax-dock)}
+body.ax-guided #busy,body.ax-guided #drop{right:var(--ax-dock)}
+body.ax-guided #modal{right:var(--ax-dock)}
+body.ax-guided #modal::backdrop{background:linear-gradient(to left,transparent var(--ax-dock),#08152777 var(--ax-dock));backdrop-filter:none}
+body.ax-guided .drawing .bar{gap:12px}
+body.ax-guided #ax-coach{position:fixed;top:0;right:0;bottom:0;width:var(--ax-dock);background:white;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;border-left:1px solid #a6b9c9;z-index:4;box-shadow:-4px 0 19px #152e430d}
+.ax-top,.ax-tools,.ax-nav,#ax-meter>div:first-child,.ax-modalbar{display:flex;align-items:center;justify-content:space-between}
+.ax-top{background:#122a3e;color:white;padding:15px 17px;font-size:15px;letter-spacing:.5px;min-height:56px}
+#ax-coach .ax-top button{font-size:13px;color:#c1d9e8}
+#ax-coach .ax-top button:hover{color:white}
+.ax-tools{padding:10px 12px 0;gap:6px}
+#ax-coach .ax-tools button{background:#edf3f7;font-size:13px;color:#1f4c65;padding:6px 3px;flex:1}
+#ax-coach .ax-tools button:hover,#ax-panel .ax-pick:hover{background:#dceaf4}
+#ax-meter{padding:12px 18px 16px;border-bottom:1px solid #dde5eb;font:12px/1.4 "Microsoft YaHei",sans-serif;color:#627787}
+#ax-meter b{font:600 14px var(--ax-mono);color:#146966}
+.ax-track{height:5px;border-radius:5px;background:#dde9ec;margin-top:7px;overflow:hidden}
+.ax-track i{display:block;height:100%;background:#099285}
+#ax-content{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:18px 19px}
+.ax-index{color:#0b746c;font-size:13px;font-weight:600;letter-spacing:1px}
+#ax-content h2{font-size:21px;line-height:1.4;letter-spacing:.4px;margin:6px 0 3px}
+.ax-item{font-size:13px;color:#627787}
+#ax-live{margin:12px 0;padding:8px 10px;background:#f1f6f9;border-radius:6px;font-size:12px;color:#385971}
+#ax-live.ax-other{background:#fff1dd;color:#954500}
+#ax-content ol,.ax-body ol{margin:14px 0;padding:0;list-style:none;counter-reset:act}
+#ax-content li,.ax-body li{position:relative;padding-left:30px;counter-increment:act;margin-bottom:14px;overflow-wrap:anywhere}
+#ax-content li:before,.ax-body li:before{content:counter(act);position:absolute;left:0;top:2px;background:#e5eef3;border-radius:50%;text-align:center;width:21px;height:21px;color:#1b4f6c;font:600 13px/21px var(--ax-mono)}
+#ax-coach [data-point]{font-size:12px;color:#12668c;padding:0 6px;background:#e9f4fb;margin-left:3px;line-height:21px;border-radius:4px}
+#ax-coach [data-point]:hover,#axis-handbook button:hover{background:#d8eaf6}
+.ax-src{border-top:1px solid var(--ax-edge);margin-top:16px;padding-top:12px;color:#45627b;font-size:13px}
+#ax-controls{padding:12px 14px 10px;box-shadow:0 -3px 14px #0a17230c;border-top:1px solid #dce5ea}
+#ax-coach .ax-nav button{padding:10px 6px;font-size:13px}
+#ax-coach button:disabled{opacity:.4;cursor:default}
+#ax-coach #ax-done{background:#143247;color:white;min-width:103px;font-weight:600}
+#ax-coach #ax-done.ax-checked{background:#d8f2ed;color:#006353}
+#ax-tip{text-align:center;color:#556d7d;font-size:12px;line-height:1.45;padding-top:7px}
+#ax-ring{position:fixed;z-index:7;pointer-events:none;border:3px solid #ec731d;box-shadow:0 0 0 2px white,0 0 0 7px #ff942c59;border-radius:8px}
+#ax-pop{position:fixed;z-index:4;bottom:47px;right:16px;background:#142f43;color:#fff2de;border:1px solid #ffb25d;padding:9px 15px;box-shadow:0 6px 24px #11273930;font:600 13px "Microsoft YaHei",sans-serif}
+#ax-panel{width:min(720px,94vw);max-height:86dvh;background:white;padding:0;border:0;border-radius:14px}
+#ax-panel::backdrop{background:#0617259c}
+.ax-modalbar{position:sticky;top:0;background:#f4f8fa;border-bottom:1px solid var(--ax-edge);padding:15px;gap:8px;justify-content:flex-start;z-index:1}
+#ax-panel .ax-modalbar button{padding:8px 14px}
+#ax-panel .ax-modalbar button[aria-pressed=true]{background:var(--ax-dark);color:white}
+#ax-panel #ax-back{margin-left:auto}
+.ax-modalbody{padding:16px 24px 24px}
+#ax-panel .ax-intro{padding:12px 0;color:#476378;line-height:1.85}
+#ax-panel .ax-set h3{font-size:14px;color:#175870;margin:16px 0 5px}
+#ax-panel .ax-pick{display:grid;grid-template-columns:30px 1fr auto;width:100%;padding:10px;gap:9px;text-align:left;white-space:normal;align-items:center}
+#ax-panel .ax-pick small{color:#647e91;font-size:12px}
+#ax-panel .ax-pick[aria-current]{background:#e6f7f3}
+@media(min-width:1260px) and (max-width:1500px){
+ body.ax-guided .bar{padding-inline:13px;gap:9px}body.ax-guided .modes button{padding-inline:8px}
+ body.ax-guided .drawing .bar{gap:10px}body.ax-guided .drawing h2{font-size:13px}
+ body.ax-guided .sheetStatus{padding-inline:12px;gap:11px}
+ body.ax-guided .sheetStatus:has(#page:not([hidden])) #locate span{display:none}
+ body.ax-guided .inspect{gap:6px}body.ax-guided .inspect span{font-size:12px}
+ body.ax-guided aside{padding-inline:16px}
+}
+@media(max-width:1259px){
+ body.ax-guided{margin-right:0;--ax-dock:0px}
+ #ax-pop{bottom:1px;right:106px;padding:5px 9px;font-size:12px}
+ body.ax-guided #ax-coach{width:min(352px,95vw);top:10px;bottom:12px;right:8px;border:1px solid #aac1cf;border-radius:12px;overflow:hidden;box-shadow:0 0 0 100vw #15273844}
+ body.ax-guided #modal::backdrop{background:#08152777}
+}
+@media(max-height:800px){
+ #ax-content{padding:12px 16px}.ax-top{min-height:42px;padding:9px 15px}
+ #ax-controls{padding:8px 12px}#ax-meter{padding:8px 16px}#ax-content li{margin-bottom:10px}
+}
+@media(max-width:620px){#ax-panel .ax-pick small{display:none}#ax-panel .ax-pick{grid-template-columns:28px 1fr}#ax-panel .ax-modalbar button{padding:7px;font-size:12px}.ax-modalbar{gap:0;padding:9px 7px}.ax-modalbody{padding:9px 16px}.ax-part code,.ax-part a{display:block;margin-left:0}.ax-cmd{grid-template-columns:1fr;gap:3px}}
+

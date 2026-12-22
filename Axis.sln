@@ -10,6 +10,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Engine", "Engine", "{ECA654
  ProjectSection(SolutionItems) = preProject
   engine\features.py = engine\features.py
   engine\geometry.py = engine\geometry.py
+  engine\leaders.py = engine\leaders.py
   engine\sheet.py = engine\sheet.py
   engine\export.py = engine\export.py
   requirements.txt = requirements.txt
@@ -18,10 +19,24 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Verification", "Verification", "{088CDCCC-A905-40EA-9BF3-1CB746A7D885}"
  ProjectSection(SolutionItems) = preProject
   tools\check.py = tools\check.py
+  tools\check_pages.py = tools\check_pages.py
   tools\interface.py = tools\interface.py
+  tools\private_run.py = tools\private_run.py
+  tools\public_step.py = tools\public_step.py
+  tools\public_review.py = tools\public_review.py
+  tools\reopen_batch.py = tools\reopen_batch.py
   tools\specimen.py = tools\specimen.py
   tools\host.scr = tools\host.scr
+  tools\inspect_dwg.scr = tools\inspect_dwg.scr
+  tools\practice.scr = tools\practice.scr
+ EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Guide", "Guide", "{8B822433-4F2A-4CBD-BF88-98C269A7A2F0}"
+ ProjectSection(SolutionItems) = preProject
   README.md = README.md
+  实操手册.html = 实操手册.html
+  Start.cmd = Start.cmd
+  Setup.cmd = Setup.cmd
  EndProjectSection
 EndProject
 Global

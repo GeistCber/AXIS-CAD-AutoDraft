@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXIS 轴线 · 项目地图与实操手册</title>
+<link rel="icon" href="app/web/mark.svg">
+<link rel="stylesheet" href="app/web/practice.css">
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:88px}#axis-handbook{margin:0;background:#f2f6f8;font-size:16px;line-height:1.75}a{text-decoration:none;color:#12618b}a:hover{text-decoration:underline}
+header{position:sticky;top:0;background:#0c1c2b;z-index:2}nav,main{width:min(1230px,92vw);margin:auto}
+nav,.wordmark,.links,.head,.actions,.shelf{display:flex;align-items:center;gap:19px;flex-wrap:wrap}
+nav{min-height:68px;justify-content:space-between;padding:12px 0}nav a{color:#c5d5e3;font-size:14px}.wordmark{font:700 24px/1 Arial;color:#fff;gap:10px;letter-spacing:2px}.wordmark span{font:600 16px "Microsoft YaHei";color:#d1e1ef}
+.links{gap:24px}.links a:last-child{color:#ffb569}
+main{padding:30px 0 64px}
+.hero{display:grid;grid-template-columns:44% 56%;align-items:center;overflow:hidden;border-radius:19px;background:linear-gradient(118deg,#12283a,#1c384c);color:white}
+.hero>div{padding:45px 13px 45px clamp(23px,3vw,50px)}.hero img{width:100%;display:block;box-shadow:0 12px 54px #0515226b;border-radius:11px 0 0 11px}
+.eyebrow{color:#67dac7;letter-spacing:1px;font-size:14px;font-weight:600}
+h1{font-size:clamp(32px,3.3vw,49px);line-height:1.22;letter-spacing:1px;margin:16px 0 22px}
+h1 span{color:#ffbd74}.lead{color:#ccdeeb;max-width:430px;font-size:16px}
+.actions{gap:16px;margin-top:29px}.actions a{color:#e4f0f8;font-size:15px}
+.actions a:first-child{background:#ffb568;color:#102536;font-weight:700;padding:11px 20px;border-radius:7px}
+#axis-handbook .tip{margin:16px 0 0;padding:16px 23px;border:1px solid #c6dfdd;border-radius:11px;background:#ebf8f6;color:#194843;font-size:15px}
+section{padding:42px 0 0}#axis-handbook h2{font-size:27px;letter-spacing:.3px;line-height:1.34}
+.head{justify-content:space-between;margin:0 0 15px}.head a{font-size:15px}
+#axis-handbook section>p{color:#476376;margin:0 0 17px}
+.flow{padding:23px 27px;display:flex;justify-content:space-between;align-items:center;gap:13px;border-radius:12px;background:#142c40;color:#e6f3ff}
+.flow>div{display:grid;gap:1px}.flow span{font-size:13px;color:#a5bbcb}.flow b{font-size:17px}.flow strong{color:#ffb762;font-size:21px}
+#ax-structure{display:grid;grid-template-columns:1fr 1fr;padding:6px 24px;background:white;border-radius:12px;column-gap:34px;margin:16px 0}
+.ax-part{font-size:15px}.ax-part:nth-last-child(-n+2){border-bottom:0}
+.shelf{gap:9px 13px}.shelf a,#axis-handbook button{background:#e0ebf2;color:#234f6e;border-radius:6px;font-size:14px;padding:7px 12px}
+#axis-handbook .ax-set h3{color:#43657c;font-size:16px;margin:23px 0 8px}
+details{border:1px solid #dbe4ea;border-radius:10px;background:white;margin:7px 0;break-inside:avoid}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:36px 1fr auto 17px;gap:10px;padding:14px 20px;align-items:center}
+summary::-webkit-details-marker{display:none}summary::after{content:'+';color:#34758c;font-size:21px;line-height:1}details[open] summary::after{content:'−'}details[open] summary{background:#e7f2f5;border-radius:9px 9px 0 0}
+summary b{font:600 17px var(--ax-mono);color:#087d71}summary span{font-size:14px;color:#657e92}
+.ax-body{padding:4px 28px 22px 66px;max-width:1050px;font-size:15px}.ax-body li{margin-bottom:9px}.ax-body .ax-booklinks{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:15px;font-size:14px}
+#ax-codes,.qa{background:white;border:1px solid var(--ax-edge);padding:3px 24px;border-radius:10px}
+.ax-cmd:last-child{border:0}.qa{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:23px 24px}
+.qa b{font-size:16px;color:#214963}.qa p{color:#52697b;font-size:15px}
+footer{border-top:1px solid #d6e1e9;margin-top:34px;padding-top:17px;font-size:14px;color:#536e83}
+@media(max-width:900px){header{position:static}.hero{grid-template-columns:1fr}.hero img{border-radius:0}.hero>div{padding:24px}.lead{max-width:none}#ax-structure,.qa{grid-template-columns:1fr}.ax-part:nth-last-child(2){border-bottom:1px solid var(--ax-edge)}.flow{flex-wrap:wrap}.flow strong{display:none}.flow>div{flex-basis:45%}.links{gap:16px}.ax-body{padding:5px 18px 23px}summary{grid-template-columns:26px 1fr 15px;gap:2px 9px;padding:12px}summary span{grid-column:2}summary::after{grid-column:3;grid-row:1/3}}
+@page{size:A4;margin:15mm 14mm 16mm;
+ @top-left{content:"AXIS     /     轴线";color:#1a465c;font:600 10pt "Microsoft YaHei"}
+ @top-right{content:"STEP     →     DWG";color:#40667a;font:10pt Consolas}
+ @bottom-left{content:"单零件出图   ·   实操手册";font:9pt "Microsoft YaHei";color:#537083}
+ @bottom-right{content:counter(page) "   /   " counter(pages);font:10pt Consolas;color:#537083}}
+@media print{
+ body#axis-handbook{font-size:10pt;line-height:1.55;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ main{width:100%;padding:0}header,.hero>a,.eyebrow,.shelf,.actions,.ax-body .ax-booklinks,.head>a,.ax-path button,#axis-handbook .ax-path button{display:none}
+ a{color:#1b526e;text-decoration:none}.hero{display:block;background:white;color:#112c3e;border-radius:0}
+ .hero>div{padding:0}h1{font-size:21pt;margin:2mm 0}h1 span{color:#047970}h1 br{display:none}
+ .lead{font-size:10pt;color:#385367;max-width:none}#axis-handbook .tip{font-size:10pt;margin-top:3mm;padding:3mm 4mm}
+ section{padding-top:5mm}#axis-handbook h2{font-size:16pt}.head{margin-bottom:3mm}
+ .flow{flex-wrap:nowrap;padding:3mm 4mm;gap:3mm;border-radius:4px}.flow div{flex-basis:auto}.flow b{font-size:11pt}
+ .flow span{font-size:8pt}.flow strong{display:block;font-size:12pt}#ax-structure{display:block;margin-top:2mm;padding:0}
+ #axis-handbook .ax-part{padding:2.6mm 0;font-size:10pt;grid-template-columns:8mm 1fr;gap:2mm;break-inside:avoid}
+ .ax-part strong{font-size:11pt}.ax-part a{display:inline;margin-left:4mm;font-size:10pt}
+ #course,#step4,#step7,#step10,#step13,#step16,#step19,#cad{break-before:page;padding-top:0}
+ #axis-handbook .ax-set h3{display:none}
+ #axis-handbook section>p{margin-bottom:3mm}#axis-handbook details{break-inside:avoid;margin:4mm 0 0;border-radius:7px}
+ summary{grid-template-columns:8mm 1fr auto 5mm;padding:2.6mm 4mm;gap:2mm;line-height:1.35}
+ summary span{grid-column:auto;font-size:9pt}summary strong{font-size:12pt}
+ #axis-handbook details[open] summary::after{content:"";display:block;border:1px solid #7592a4;border-radius:2px;width:4mm;height:4mm;background:white;grid-column:4;grid-row:auto}
+ .ax-body{padding:0 4mm 3mm;font-size:10pt}.ax-body ol{margin:2.6mm 0}.ax-body li{margin:1.5mm 0;line-height:1.52}
+ .ax-body li:before{width:17px;height:17px;font-size:11px;line-height:17px}
+ #axis-handbook .ax-check{padding:2mm 3mm;margin-top:2mm}#axis-handbook .ax-check p{display:inline;margin-left:3mm}
+ #axis-handbook .ax-note{font-size:9pt;margin-top:2mm}.ax-path{padding:1mm 3mm}
+ #axis-handbook .ax-path code{flex-basis:auto;font-size:9pt}.ax-cmdset{margin-top:1.4mm}#axis-handbook .ax-cmdset button{padding:1mm 2mm;font-size:9pt}
+ .ax-cmd{padding:3mm 0;grid-template-columns:29mm 1fr}.qa{grid-template-columns:1fr 1fr;gap:5mm;padding:4mm}.qa b{font-size:10.5pt}.qa p{font-size:10pt}
+ footer{font-size:9pt;margin:4mm 0;padding:3mm 0}.tip,summary,.ax-body{break-inside:avoid}
+}
+.paper-notes{display:none}
+@media print{
+ h1 span{margin-left:.45em}
+ #axis-handbook .paper-notes{display:block;break-inside:avoid;margin:6mm 0}
+ #axis-handbook .paper-notes h3{font-size:13pt;margin-bottom:2.5mm}
+ .paper-notes div{border-bottom:1px solid #aabfca;font-size:10pt;padding:3mm 0;color:#496477}
+ #axis-handbook .tip code{font-size:10pt}
+}
+</style>
+</head>
+<body id="axis-handbook">
+<header><nav><div class="wordmark"><img src="app/web/mark.svg" height="34" width="34" alt="">AXIS <span>轴线</span></div>
+<div class="links"><a href="#structure">项目结构</a><a href="#course">20 步练习</a><a href="#cad">命令速查</a><a href="#faq">排查问题</a><a href="http://127.0.0.1:18573/?learn=1" target="_blank" rel="noopener">进入工作台 ↗</a></div>
+</nav></header>
+<main>
+<div class="hero">
+<div><div class="eyebrow">机械单零件　/　实操手册</div>
+<h1>读懂一份 STEP<br><span>亲手生成 DWG</span></h1>
+<p class="lead">从径向壳体开始，逐个核对孔位、角距和截面。最后自己出一张孔板图，在 AutoCAD 2023 里验证它的 11 个尺寸。</p>
+<div class="actions"><a href="http://127.0.0.1:18573/?learn=1" target="_blank" rel="noopener">进入练习模式　↗</a><a href="交付/AXIS现场讲解提纲.html">先看 78 秒演示　▷</a></div></div>
+<a href="docs/prompt-journal/assets/learn-review.png" target="_blank" rel="noopener"><img src="docs/prompt-journal/assets/learn-review.png" alt="工作台左侧检查孔位，中间查看图纸，右侧按步骤动手"></a>
+</div>
+<div class="tip"><b>第一次动手</b>　双击项目根目录的 <code>Start.cmd</code>，保持服务窗口开启。点「使用说明」里的实操练习链接，或打开 <code>http://127.0.0.1:18573/?learn=1</code>。「指位置」只会框出控件。窄屏可先收起面板。</div>
+<section id="structure">
+<div class="head"><h2>一份零件经过哪些模块</h2><a href="Axis.sln">Visual Studio 入口　Axis.sln ↗</a></div>
+<p>解决方案有两个 C# 项目。Axis.Start 负责启动，Axis.AutoCAD 负责与宿主交互。几何和制图在 Python 中完成，浏览器用 JavaScript 和 WebGL 显示。按下方顺序点文件名即可定位源码。</p>
+<div class="flow"><div><b>STEP / STP</b><span>单个实体输入</span></div><strong>→</strong><div><b>工作台</b><span>选择视向与孔组</span></div><strong>↔</strong><div><b>几何与制图</b><span>投影、标注、分页</span></div><strong>→</strong><div><b>DXF</b><span>毫米模型空间</span></div><strong>→</strong><div><b>AutoCAD</b><span>编辑、复核、DWG</span></div></div>
+<div id="ax-structure"></div>
+<div class="shelf"><a href="samples/">samples　内置样件</a><a href="练习样件/">练习样件</a><a href="out/">out　出图目录</a><a href="tools/">tools　验证与录制</a><a href="docs/">docs　说明与证据</a><a href="交付/">交付　视频与工程包</a><a href="README.md">README　安装与编译</a></div>
+</section>
+<section id="course">
+<div class="head"><h2>五个阶段，20 步实操</h2><div class="shelf"><button id="ax-expand">全部展开</button><button id="ax-fold">收起步骤</button><button id="ax-print">打印手册</button></div></div>
+<p>建议顺序练习。单独跳到某一步时，请先选该步指定的样件。练习面板只保存当前浏览器的自查进度，不保存工作台的模型状态。下次打开需重新选件。</p>
+<div class="tip"><b>从第 10 步开始会真实导出。</b> 每次导出都写入新的子目录，并把 <code>out/latest.dxf</code> 更新为本次结果。第 15 步导出孔板后，先完成 AutoCAD 练习再导出别的零件。请在新的毫米空图中练习，保留正在工作的原图。</div>
+<div id="ax-course"></div>
+<div class="paper-notes">
+<h3>独立练习记录</h3>
+<div>文件名与图号</div>
+<div>自动主视方向与手动主视方向</div>
+<div>入图孔组、孔段记录与尺寸数量</div>
+<div>AXIS_GRAPHICS 与 AXISCHECK 结果</div>
+<div>生成的 DWG 保存位置</div>
+<div>需要人工复核的特征</div>
+</div>
+</section>
+<section id="cad">
+<div class="head"><h2>AutoCAD 2023 命令速查</h2><a href="交付/AXIS客户演示/样例图纸/FTC09-B.pdf">对照孔板审阅图 ↗</a></div>
+<p>在模型空间输入命令并回车。若提示未知命令，用 NETLOAD 加载本项目 bin&#92;Release&#92;Axis.AutoCAD.dll，已经加载就不用重复操作。DWG 和当前编辑图要分清来源。</p>
+<div id="ax-codes"></div>
+</section>
+<section id="faq">
+<div class="head"><h2>结果不同，先看这里</h2><a href="out/public-step-r2/index.html">打开其他案例的前后对照 ↗</a></div>
+<div class="qa">
+<div><b>工作台连接失败</b><p>重新运行 Start.cmd，再点练习入口。迁移到新电脑时按 README 初始化环境。三维窗口空白时先检查浏览器能否使用 WebGL 2。</p></div>
+<div><b>练习文件选不到</b><p>用「复制路径」后把完整路径粘贴到文件选择框的文件名栏。练习样件目录另有 TEN、FTC09-B 和 FTC08-T 三个文件，前两份用于出图，最后一份是网格反例。</p></div>
+<div><b>标注是零或图号不对</b><p>确认已恢复自动标注，核对孔组、视向和最近一次导出目录。更改设置后需重新导出。先在空图执行 AXISIN，看 F2 命令历史的 ready 数值。</p></div>
+<div><b>为何尺寸数比孔组数多</b><p>尺寸中还有外形、分度圆等项目。孔位、孔段、孔组是三种计数。台阶孔可以只有一个中心，却有几段不同直径的圆柱面。</p></div>
+<div><b>AXISCHECK 读出来多了一倍</b><p>检查是否插入过两张图，或者在已经有 AX_DIM 尺寸的图里复核。单份校验用新建空图，第二次插入时可按 Esc 取消。</p></div>
+<div><b>手动改图后另存结果没变</b><p>AXISDWG 基于最近的 DXF。需要保留当前编辑内容，使用 SAVEAS 另存新文件。毫米模型空间按 1∶1 绘制，A3 标题栏比例用于读图。</p></div>
+</div>
+</section>
+<footer>练习使用本机样件、原创分页板及 <a href="out/public-step-20261222/实测说明.md">NIST 测试文件</a>。图纸供审阅，不能仅凭本次自查确定制造公差和工艺要求。</footer>
+</main>
+<script src="app/web/practice.js"></script>
+</body></html>

@@ -379,7 +379,8 @@ $('export').onclick=()=>{
 }
 $('help').onclick=()=>{
   modal('使用说明','<p><b>1　选择零件</b><br>从顶部切换样件，或拖入单实体 STEP / STP 文件。文件只保存到本机。自动比较 X、Y、Z 三向的独立孔位和孔段数。在图纸设置中可查看分向统计、切换视向。</p><p><b>2　对照孔壁和尺寸</b><br>点孔段编号、孔壁或表格行，橙色显示关联位置。圆环为投影提示，可能包含背面特征。剖切滑杆仅影响模型，图纸 A–A 固定通过基准点。</p><p><b>3　复核图纸</b><br>滚轮放大，拖动平移，双击局部查看。只对当前视向平行的内圆柱段分组。孔段跨度不等于钻深。斜孔、孔口和公差请人工确认。</p><p><b>4　导出</b><br>全部已选孔段将按容量自动分页，PDF 逐页打印，DXF 并排显示。CSV 按主视包围盒中心计坐标，角度从 +X 逆时针起算。图纸为审阅稿。</p>'+
-    (meta?'<p class="fine">本次未归入孔表的候选含 '+meta.off+' 个非轴向内圆柱面及 '+meta.partial+' 组未闭合柱面。面数不等于孔数。</p>':''))
+    (meta?'<p class="fine">本次未归入孔表的候选含 '+meta.off+' 个非轴向内圆柱面及 '+meta.partial+' 组未闭合柱面。面数不等于孔数。</p>':'')+
+    (new URLSearchParams(location.search).get('learn')==='1'?'':'<a href="/?learn=1" target="_blank" rel="noopener">在新标签页打开 20 步实操练习 ↗</a>'))
 }
 function list(){
   $('samples').replaceChildren(...samples.map(s=>new Option(s.file+'　/　'+s.title,s.id)))
@@ -412,3 +413,8 @@ request('info').then(r=>{
   list()
   return load(samples.find(s=>s.id==='large')||samples[0])
 }).catch(e=>{busy();notice(e.message)})
+
+// Use the ordinary workbench in both modes. The optional guide only observes its controls.
+if(new URLSearchParams(location.search).get('learn')==='1'){
+  import('./practice.js').catch(()=>notice('练习面板无法载入，仍可使用项目根目录的实操手册。'))
+}
