@@ -1,7 +1,7 @@
 """Supplementary ranking from the three actual rendered HLR projections."""
 from collections import Counter
 import math
-from engine.geometry import FRAMES
+from engine.topology import FRAMES
 
 
 def raster(lines,size):

@@ -4,9 +4,6 @@ from collections import defaultdict
 from itertools import pairwise
 
 import numpy as np
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_Cylinder
-from OCP.TopAbs import TopAbs_REVERSED
 
 TAU = math.tau
 
@@ -29,7 +26,10 @@ def pattern(points):
     steps = np.diff(np.r_[angles,angles[0]+TAU])*180/math.pi
     if min(steps) < .01:
         return None
+    step=360/len(points)
+    start=float(np.min(np.degrees(angles)%360))
     return dict(center=(center+param[:2]).round(5).tolist(),diameter=round(2*np.mean(radii),4),
+                start=round(start if start<step-.001 else 0,5),
                 equal=bool(np.ptp(steps) < .05),pitch=round(360/len(points),4),
                 minAngle=round(min(steps),3),maxAngle=round(max(steps),3))
 
@@ -51,6 +51,9 @@ def closed(parts):
 
 
 def identify(faces):
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder
+    from OCP.TopAbs import TopAbs_REVERSED
     columns=defaultdict(list)
     off_axis=0
     for i,face in enumerate(faces):
@@ -94,10 +97,12 @@ def identify(faces):
 
     items=[]
     for (dia,low,high),ls in sets.items():
-        pts=[[x,y] for x,y,_ in sorted(ls)]
+        ordered=sorted(ls,key=lambda t:(t[0],t[1]))
+        pts=[[x,y] for x,y,_ in ordered]
         pat=pattern(pts)
         items.append(dict(dia=dia,low=low,high=high,depth=round(high-low,4),
-                          pts=pts,count=len(pts),pattern=pat,faces=sorted(set.union(*(p[2] for p in ls)))))
+                          pts=pts,count=len(pts),pattern=pat,memberFaces=[sorted(p[2]) for p in ordered],
+                          faces=sorted(set.union(*(p[2] for p in ls)))))
     items.sort(key=lambda h:(not(h["pattern"] and h["pattern"]["equal"]),-h["count"],-h["high"],-h["dia"]))
     for i,h in enumerate(items):
         h["id"]=i+1

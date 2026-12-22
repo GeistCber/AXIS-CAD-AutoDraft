@@ -327,7 +327,7 @@ def compose(book, batches):
     # uncertain cone ends and sub-resolution details in the review register.
     byid={f["id"]:f for f in book.data["features"]}
     remaining=[d for d in book.plan if d["id"] not in required and not d.get("reference")
-               and not byid[d["fid"]]["review"] and d["value"]>=.05]
+               and not byid[d["fid"]]["review"] and not d["checkGeometry"] and d["value"]>=.05]
     def priority(d):
         related=any(d["fid"] in e["refs"] for e in initial)
         return (d["label"].startswith("斜面"),d["label"].startswith("锥"),
@@ -339,6 +339,23 @@ def compose(book, batches):
         if d["label"].startswith("斜面") and not any(d["fid"] in e["refs"] for e in initial):
             continue
         place(d,pages*per_page)
+    # Keep the baseline placements intact. Try another valid orthographic
+    # projection for an independent linear dimension before requesting review.
+    occupied={d["id"] for cell in cells for d,_,_ in cell.items}
+    for d in sorted(remaining,key=lambda x:(x["need"]!="key",x["priority"],x["id"])):
+        if d["id"] in occupied or d["need"] not in ("key","form") or d["kind"]!="linear":
+            continue
+        if d["category"]=="定位" or d["label"].startswith("斜面"):
+            continue
+        old=d["view"]
+        for view in d["views"]:
+            if view!=old:
+                d["view"]=view
+                if place(d,pages*per_page):
+                    d["alternateFrom"]=old
+                    break
+        else:
+            d["view"]=old
     plan=[d for cell in cells for d,_,_ in cell.items]
     placed={d["id"] for d in plan}
     assert len(placed)==len(plan) and required<=placed

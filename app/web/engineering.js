@@ -9,7 +9,7 @@ let env,doc,opts,featureId,selectedDim
 
 function focus(fid,id,issue){
   const f=doc.features.find(v=>v.id===fid)
-  const dims=[...doc.plan,...doc.overview,...(doc.tabulated||[])]
+  const dims=[...doc.plan,...doc.overview,...(doc.tabulated||[]),...(doc.covered||[])]
   const dm=id?dims.find(v=>v.id===id):dims.find(v=>v.refs.includes(fid))
   const candidate=!dm&&id?[...doc.deferred,...doc.hiddenDims].find(x=>x.id===id):null
   const row=doc.coordinates.find(r=>r.source===fid||r.fid===fid)
@@ -55,7 +55,7 @@ function tree(){
     '<div id="featureFocus" class="focus">点选特征，同步定位实体面及图纸。</div>'+
     [...grouped].map(([key,rows])=>'<details><summary>'+esc(key)+'<span>'+rows.length+'</span></summary>'+
     rows.map(f=>'<button data-feature="'+f.id+'"><code>'+f.id+'</code>'+f.position.map(num).join(' , ')+
-    '<em class="'+(f.review?'warn':'')+'">'+(f.review?'待确认':f.status==='complete'?'已表达':viewName[f.view])+'</em></button>').join('')+'</details>').join('')
+    '<em class="'+(f.review?'warn':'')+'">'+(f.review?'待确认':({complete:'图面',tableOnly:'仅表列',mixed:'图面及表',partial:'缺项',review:'待核',hidden:'已隐藏',indirect:'间接表达'}[f.status]||viewName[f.view]))+'</em></button>').join('')+'</details>').join('')
   panel.querySelectorAll('button').forEach(b=>b.onclick=()=>focus(b.dataset.feature))
   if(doc.relationships?.length){
     const block=document.createElement('details')
@@ -181,16 +181,17 @@ function rules(){
 }
 
 function dimensions(){
-  const list=[...doc.overview,...doc.plan,...(doc.tabulated||[]),...doc.deferred.map(d=>({...d,waiting:true})),...doc.hiddenDims.map(d=>({...d,hidden:true}))]
+  const list=[...doc.overview,...doc.plan,...(doc.tabulated||[]),...(doc.covered||[]),...doc.deferred.map(d=>({...d,waiting:true})),...doc.hiddenDims.map(d=>({...d,hidden:true}))]
   const cats=[...new Set(list.map(d=>d.category))]
-  const shown=list.filter(d=>(!category||category===d.category||category==='register'&&d.tabulated||category==='check'&&(d.waiting||d.hidden||d.reference))&&
-                         (!filter||(d.label+d.fid+d.id).toLowerCase().includes(filter.toLowerCase())))
+  const shown=list.filter(d=>(!category||category===d.category||category==='register'&&d.tabulated||category==='covered'&&d.covered||
+    category==='key'&&['manual','key'].includes(d.need)||category==='aux'&&d.need==='reference'||category==='check'&&(d.waiting||d.hidden||d.reference||d.checkGeometry))&&
+                         (!filter||(d.label+d.refs.join(' ')+d.id).toLowerCase().includes(filter.toLowerCase())))
   const detail=list.find(d=>d.id===selectedDim)
-  panel.innerHTML='<div class="items">'+choice('dimFilter','',[['','全部 '+list.length],['check','待复核'],['register','表列 '+(doc.tabulated?.length||0)],...cats.map(k=>[k,k])],category)+
+  panel.innerHTML='<div class="items">'+choice('dimFilter','',[['','全部 '+list.length],['key','优先尺寸'],['check','待复核'],['covered','孔表已载 '+(doc.covered?.length||0)],['register','表列 '+(doc.tabulated?.length||0)],['aux','测量参考'],...cats.map(k=>[k,k])],category)+
     '<input id="dimSearch" placeholder="名称或特征编号" value="'+esc(filter)+'" aria-label="搜索尺寸"></div>'+
     '<div id="dimEditor"></div><div id="dimList">'+shown.map(d=>'<button data-feature="'+d.fid+'" data-dim="'+d.id+'">'+
     '<code>'+d.fid+'</code>'+esc(d.label)+'　'+num(d.value)+(d.kind==='angle'?'°':'')+
-    '<em class="'+(d.hidden||d.waiting?'warn':'')+'">'+(d.hidden?'隐藏':d.waiting?(d.ledger?'待排 P'+d.ledger.page:'待排'):(d.tabulated?'表列 ':d.reference?'参考 ':'')+'P'+d.page)+'</em></button>').join('')+'</div>'
+    '<em class="'+(d.hidden||d.waiting?'warn':'')+'">'+(d.hidden?'隐藏':d.waiting?((d.need==='verify'?'待核':d.need==='reference'?'参考':'待排')+(d.ledger?' P'+d.ledger.page:'')):(d.covered?'孔表 ':d.tabulated?'表列 ':d.reference?'参考 ':'')+'P'+d.page)+'</em></button>').join('')+'</div>'
   el('dimFilter').onchange=e=>{category=e.target.value;dimensions()}
   el('dimSearch').oninput=e=>{
     filter=e.target.value
@@ -202,11 +203,13 @@ function dimensions(){
     const f=doc.features.find(f=>f.id===d.fid)
     selectedDim=d.id
     el('dimEditor').innerHTML='<div class="focus"><code>'+d.fid+'</code> '+esc(d.label)+'　'+num(d.value)+(d.kind==='angle'?'°':' mm')+
+      (d.reason?'<p>'+esc(d.reason)+'</p>':'')+
+      (d.evidence?'<p>'+esc(d.evidence.map(v=>v.fid+' · '+v.row+' P'+v.page).join(' / '))+'</p>':'')+
       '<p>'+esc(f?.type)+' · 关联面 '+(f?.faces.slice(0,5).join(' / ')||'整体')+(d.a?' · '+d.a.map(num).join(', ')+' → '+d.b.map(num).join(', '):'')+'</p>'+
       '<div class="items">'+choice('dimView','',d.views.map(k=>[k,viewName[k]]),d.view)+
       '<label>偏移 <input id="dimMove" type="number" min="-90" max="90" step="0.5" value="'+(op.offset||0)+'"></label>'+
       '<label><input type="checkbox" id="dimHide" '+(d.hidden?'checked':'')+'>隐藏</label></div>'+
-      '<div class="items">'+action('dimApply',d.waiting||d.tabulated?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
+      '<div class="items">'+action('dimApply',d.waiting||d.tabulated||d.covered?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
     const group=doc.deferred.filter(x=>x.refs.includes(d.fid))
     if(group.length>1){
       const priority=document.createElement('button')
@@ -242,12 +245,14 @@ function quality(){
   const q=doc.quality
   if(!q?.summary){panel.innerHTML='<p>请先切换到自动标注。</p>';return}
   const s=q.summary
-  const items=[['附加原生',s.candidateDrawn],['表列',s.tabulated||0],['特征',s.features],['需标',s.required],['已表达',s.complete],['缺项',s.missing],['重复',s.duplicate],
-    ['冲突',s.conflicts],['需确认',s.review],['参考链',s.reference]]
+  const items=[['原生总数',s.nativeTotal],['附加原生',s.candidateDrawn],['孔表已载',s.covered],['表列测量',s.tabulated],
+    ['必要待排',s.unplacedRequired],['待核候选',s.unconfirmed],['参考待排',s.optional],['手动隐藏',s.hidden],
+    ['特征总数',s.features],['仅表列特征',s.tableOnly],['关联异常',s.linkErrors],['缺项',s.missing],['重复',s.duplicate],
+    ['冲突',s.conflicts],['复核提示',s.review],['参考链',s.reference]]
   panel.innerHTML='<div class="metric">'+esc(s.result)+'<span>候选入图 '+s.candidateDrawn+' / '+s.candidateTotal+
     (s.coverage==null?'':'　'+s.coverage+'%')+'</span></div><div class="measures">'+items.map(([name,n])=>'<div><strong>'+n+'</strong>'+name+'</div>').join('')+
     '</div><p>'+esc(q.basis)+'</p><div id="issueEdit"></div><div id="checkList"></div>'
-  const groups={error:'数值异常',conflict:'排版冲突',missing:'缺少或待排尺寸',review:'结构待核实',chain:'参考尺寸链',duplicate:'重复标注'}
+  const groups={error:'数值或关联异常',conflict:'排版冲突',missing:'必要尺寸缺项',pending:'待核与参考候选',review:'结构待核实',hidden:'手动隐藏',chain:'参考尺寸链',duplicate:'重复标注'}
   for(const [group,name] of Object.entries(groups)){
     const list=q.issues.filter(e=>e.level===group)
     if(!list.length)continue
@@ -262,7 +267,7 @@ function quality(){
       b.classList.add('current')
       const edit=el('issueEdit')
       edit.replaceChildren()
-      if(!e.id||![...doc.plan,...doc.deferred,...doc.hiddenDims,...doc.overview].some(x=>x.id===e.id))return
+      if(!e.id||![...doc.plan,...doc.deferred,...doc.hiddenDims,...doc.overview,...(doc.tabulated||[]),...(doc.covered||[])].some(x=>x.id===e.id))return
       edit.innerHTML=action('jumpEdit','调整 '+esc(e.fid)+' · '+esc(e.id))
       el('jumpEdit').onclick=()=>{
         category=filter=''

@@ -57,6 +57,11 @@ namespace Axis.Probe
                 if(dims.Length!=expected) throw new InvalidDataException("Missing dimension objects "+dims.Length+"/"+expected);
                 Dimension picked=null;
                 string source="";
+                string witness=Path.Combine(folder,"links.tsv");
+                var wanted=File.Exists(witness) ? File.ReadAllLines(witness)
+                    .Select(row=>row.Split('\t')).ToDictionary(row=>row[0],row=>row[1]) : null;
+                if(wanted!=null && wanted.Count!=expected)
+                    throw new InvalidDataException("Incomplete dimension manifest");
                 double error=0;
                 foreach(var dim in dims)
                 {
@@ -70,6 +75,9 @@ namespace Axis.Probe
                         if(tags==null) throw new InvalidDataException("No feature link");
                         var data=tags.AsArray();
                         var id=data[1].Value.ToString();
+                        if(wanted!=null && (!wanted.TryGetValue(id,out string feature) ||
+                            feature!=data[2].Value.ToString() || !wanted.Remove(id)))
+                            throw new InvalidDataException("Mismatched dimension/feature "+id);
                         tx.GetObject(dim.ObjectId,OpenMode.ForWrite);
                         error=Math.Max(error,Math.Abs(ReadValue(dim)-Convert.ToDouble(data[3].Value)));
                         if(picked==null || (!source.StartsWith("D") && id.StartsWith("D")))
@@ -77,6 +85,7 @@ namespace Axis.Probe
                     }
                 }
                 if(error>.0002) throw new InvalidDataException("Measurement differs by "+error);
+                if(wanted!=null && wanted.Count!=0) throw new InvalidDataException("Missing links");
                 var bounds=picked.GeometricExtents;
                 var center=bounds.MinPoint+(bounds.MaxPoint-bounds.MinPoint)*.5;
                 using(var view=editor.GetCurrentView())

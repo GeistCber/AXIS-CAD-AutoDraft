@@ -30,9 +30,15 @@ def exercise(browser,code,file):
     page=browser.new_page(viewport=dict(width=1630,height=982))
     page.set_default_timeout(35000)
     problems=[]
-    page.on("pageerror",lambda error:problems.append(str(error)))
+    def error(message):
+        problems.append(str(message))
+        print(code,"page error",str(message)[:240],flush=True)
+    page.on("pageerror",error)
+    page.on("console",lambda m:print(code,m.text[:240],flush=True) if m.type=="error" else None)
+    page.on("response",lambda r:print(code,r.status,r.url.split("/")[-1][:100],flush=True)
+            if r.status>=400 and "/api/" in r.url else None)
     page.goto(URL)
-    page.locator("#paper svg").wait_for(timeout=220000)
+    page.locator("#paper svg").wait_for(state="attached",timeout=220000)
     ready(page)
     t=time.perf_counter()
     try:
@@ -59,6 +65,17 @@ def exercise(browser,code,file):
             page.locator("#dimList button[data-dim^=D]").first.click()
             expect(page.locator("#paper text.eng-focus").first).to_be_visible()
         page.screenshot(path=str(target/"dimension.png"))
+        if code in ("gt","gt-small") and page.locator("#dimFilter option[value=covered]").count():
+            page.locator("#dimFilter").select_option("covered")
+            page.locator("#dimList button").first.click()
+            expect(page.locator("#dimEditor")).to_contain_text("已记录同一几何值")
+            page.screenshot(path=str(target/"proof.png"))
+            page.locator("#dimFilter").select_option("")
+            if code=="gt-small":
+                page.locator('#dimList button[data-dim="PH004D"]').click()
+                expect(page.locator("#dimEditor")).to_contain_text("关联面")
+                assert "整体" not in page.locator("#dimEditor").inner_text()
+                page.screenshot(path=str(target/"bore.png"))
         page.locator("[data-tab=qa]").click()
         page.screenshot(path=str(target/"quality.png"))
         with page.expect_response("**/api/export",timeout=120000) as saved:

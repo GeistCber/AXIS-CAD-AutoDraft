@@ -32,8 +32,14 @@ def measured(dim, features, faces):
         elif f["type"] in ("锥孔","锥轴") and "radii" in face and face["sweep"]>=6.28:
             r0,r1=face["radii"]
             h=face["hi"][k]-face["lo"][k]
+            # The face graph stores radii to five decimals. On a short frustum
+            # atan2 of rounded radii can bias the angle. Verify the analytic
+            # half-angle against both radii within their rounding interval.
+            slope=math.tan(math.radians(face["half"]))
+            if h<=0 or abs(abs(r1-r0)-h*slope)>.000011*(1+abs(slope))+h*(1+slope*slope)*1e-7:
+                return False
             val={f["type"]+"始端":r0*2,f["type"]+"末端":r1*2,"锥段长度":h,
-                 "锥面夹角":2*math.degrees(math.atan2(abs(r1-r0),h))}.get(dim["label"])
+                 "锥面夹角":2*face["half"]}.get(dim["label"])
         else:
             return False
         if val is None or abs(dim["value"]-val)>.0002:
@@ -48,9 +54,10 @@ def schedule(book):
     groups=defaultdict(list)
     for d in book.deferred:
         ok=measured(d,features,faces)
-        groups[not ok,d["fid"],d["view"]].append(d)
+        rank={"manual":0,"key":1,"verify":2,"form":3,"reference":4}[d["need"]]
+        groups[rank,not ok,d["fid"],d["view"]].append(d)
     rows=[]
-    for (pending,fid,view),items in sorted(groups.items()):
+    for (_,pending,fid,view),items in sorted(groups.items()):
         f=features[fid]
         a,b=VIEWS[view]
         # Center shown in the same oriented model coordinates as the feature inspector.
@@ -79,8 +86,9 @@ def schedule(book):
         page=Additional(book,[])
         page.register={}
         book.pages.append(page)
-        page.text(37,16,"/   特征尺寸表与待核记录",3.55)
-        page.text(15,31,"蓝色  已核算的几何值（表列）      橙色  待排或依据不足，需复核      /      单位 mm、°      × 表示关联特征数",3.35,"INK",bold=True)
+        page.text(37,16,"/   尺寸复核    ·    按必要性排序",3.55)
+        page.text(15,31,"橙色  待排或待核      蓝色  结构测量      灰色  辅助测量      /      mm、°      × 为关联特征数",3.35,"INK",bold=True)
+        page.text(405,31,f"孔表已载 {len(book.covered)} 项    ·    表列 {sum(len(g) for (_,p,_,_),g in groups.items() if not p)} 项    ·    待排或待核 {sum(len(g) for (_,p,_,_),g in groups.items() if p)} 项",3.35,"CUT","end",bold=True)
         for j in range(3):
             block=rows[start+j*29:start+(j+1)*29]
             if not block:
@@ -93,7 +101,7 @@ def schedule(book):
                 y=47.5+i*7
                 if not i%2:
                     page.box(x,y-3.5,130,7)
-                shade="CUT" if pending else "DIM"
+                shade="CUT" if pending else "NOTE" if cells[0][1]["need"]=="reference" else "DIM"
                 page.text(x+1.5,y,title,3.15,shade)
                 page.text(x+28,y,plane,3.15,"NOTE")
                 page.text(x+38,y,pos,3.15,"FRAME")

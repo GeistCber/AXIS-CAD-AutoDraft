@@ -143,7 +143,13 @@ def inspect(book):
         d=d or {}
         issues.append(dict(level=level,code=code,message=message,fid=fid or d.get("fid","F0001"),
                            id=d.get("id"),page=page or d.get("page"),location=d.get("location")))
+    from .necessity import audit_inventory
+    inventory=audit_inventory(book,issue)
     drawn=defaultdict(list)
+    native=set()
+    evidence=set()
+    needs_review=set()
+    hidden=set()
     missing=set()
     observed=set()
     for page_no,page in enumerate(book.pages,1):
@@ -151,7 +157,22 @@ def inspect(book):
             if d["value"]<=0 or not math.isfinite(d["value"]):
                 issue("error","value","尺寸数值异常",d,page_no)
             info=plan.get(d["id"])
+            refs=d.get("refs",[d["fid"]])
+            if not refs or d["fid"]!=refs[0] or any(fid not in features for fid in refs):
+                issue("error","link","尺寸与特征编号不一致",d,page_no)
+            else:
+                native.update(refs)
+                group=d.get("group") or d.get("sectionGroup")
+                if group:
+                    actual={fid for fid in refs if features[fid].get("hole")}
+                    record=next((g for g in book.groups if g["id"]==group),{})
+                    expected=set(record.get("members",actual))
+                    if not actual or actual!=expected or len(actual)!=record.get("count"):
+                        issue("error","link","孔组与实际圆柱面关联不完整",d,page_no)
+                        needs_review.update(refs)
             if info:
+                if info["refs"]!=refs:
+                    issue("error","link","视图与尺寸候选引用不符",d,page_no)
                 for fid in info["refs"]:
                     drawn[fid].append(info["label"])
                 if abs(info["value"]-d["value"])>.0002:
@@ -164,29 +185,44 @@ def inspect(book):
                 issue("duplicate","repeated","相同标注重复绘制",d,page_no)
             observed.add(d["id"])
         audit_page(page,page_no,issue)
-    if len(book.dims)<3 or any(abs(a["value"]-b)>.001 for a,b in zip(book.dims[:3],data["size"])):
+    overview={d["id"]:d for d in book.dims}
+    if any(f"P1N{i}" not in overview or abs(overview[f"P1N{i}"]["value"]-v)>.001
+           for i,v in enumerate(data["size"],1)):
         issue("missing","overall","外形尺寸不足")
         missing.add("F0001")
     else:
         drawn["F0001"].append("三向外形")
     for d in book.overview:
         if d.get("hidden"):
-            issue("missing","hidden","手动隐藏 · "+d["label"],d)
-            missing.update(d["refs"])
+            issue("hidden","hidden","手动隐藏 · "+d["label"],d)
+            hidden.update(d["refs"])
     for r in book.rows:
+        evidence.update((r["fid"],r["source"]))
         drawn[r["fid"]].append("坐标表")
         drawn[r["source"]].extend(["孔径","坐标表","孔段跨度"])
-    for d in book.tabulated:
+    for d in book.tabulated+book.covered:
+        evidence.update(d["refs"])
         if d["id"] in observed:
             issue("duplicate","repeated","表列与图面重复",d)
         observed.add(d["id"])
         for fid in d["refs"]:
             drawn[fid].append(d["label"])
-    for d in book.deferred+book.suppressed:
-        why="手动隐藏" if d in book.suppressed else "待排"
-        issue("missing","hidden" if why=="手动隐藏" else "deferred",why+" · "+d["label"],d)
-        missing.update(d["refs"])
+    for d in book.suppressed:
+        hidden.update(d["refs"])
+        issue("hidden","hidden","手动隐藏 · "+d["label"],d)
+    for d in book.deferred:
+        if d["need"] in ("key","form","manual"):
+            issue("missing","deferred","未表达 · "+d["label"],d)
+            missing.update(d["refs"])
+        else:
+            needs_review.update(d["refs"])
+            issue("pending","unconfirmed" if d["need"]=="verify" else "auxiliary",
+                  ("待核 · " if d["need"]=="verify" else "参考 · ")+d["label"],d)
     for d in book.plan:
+        if d["id"] not in observed:
+            issue("error","native","已排候选未生成原生尺寸",d)
+        if d["need"]=="verify":
+            needs_review.update(d["refs"])
         if d.get("reference"):
             issue("chain","reference","可能闭合尺寸链，已列参考 · "+d["label"],d)
     for uid in book.ignored:
@@ -206,7 +242,7 @@ def inspect(book):
                     if owner["id"] in missing:
                         missing.add(fid)
         labels=drawn[fid]
-        if f.get("hole"):
+        if f.get("hole") and fid not in hidden:
             if not any("孔径" in x or "直径" in x for x in labels):
                 issue("missing","hole","缺少孔径标注",fid=fid)
                 missing.add(fid)
@@ -215,19 +251,23 @@ def inspect(book):
                 if any(abs(f["position"][k]-book.datum["origin"][k])>.001 for k in indices):
                     issue("missing","location","孔心位置需核对",fid=fid)
                     missing.add(fid)
-            if f["type"] in ("盲孔","圆柱沉孔") and not any("深" in x or "跨度" in x for x in labels):
+            if f["type"] in ("盲孔","圆柱沉孔") and not any("深" in x for x in labels):
                 if fid not in missing:
                     issue("missing","depth","孔深缺失",fid=fid)
                 missing.add(fid)
-        elif not labels and not f["review"] and fid not in missing:
+        elif not labels and not f["review"] and fid not in missing and fid not in hidden and fid not in needs_review:
             missing.add(fid)
             issue("missing","feature",f["type"]+"缺少独立标注",fid=fid)
-        if f.get("prism") and not all(any(role in x for x in labels) for role in
+        if f.get("prism") and fid not in hidden and not all(any(role in x for x in labels) for role in
                 ("长","厚" if f["type"]=="加强筋" else "宽","高" if f["type"]=="矩形凸台" else "深")):
             if fid not in missing:
                 issue("missing","slot","局部结构缺少宽度或深度",fid=fid)
             missing.add(fid)
-        f["status"]="partial" if fid in missing else "review" if f["review"] else "complete"
+        # A feature described only by a table is never a completed native feature.
+        f["status"]=("partial" if fid in missing else "hidden" if fid in hidden else
+                     "review" if f["review"] or fid in needs_review else
+                     "tableOnly" if fid in evidence and fid not in native else
+                     "mixed" if fid in evidence else "complete" if fid in native else "indirect")
     if data.get("fallback"):
         issue("review","projection","精确投影越出实体边界，已改用网格消隐，请核对 "+" / ".join(data["fallback"]))
     if not data["section"]:
@@ -237,14 +277,22 @@ def inspect(book):
         issue("review","view","建议对照 "+best["axis"]+" 方向复查侧孔")
     codes=Counter(x["code"] for x in issues)
     counts=Counter(x["level"] for x in issues)
-    completed=sum(f["status"]=="complete" for f in features.values())
-    planned=len(book.plan)+len(book.deferred)+len(book.suppressed)+len(book.tabulated)
+    states=Counter(f["status"] for f in features.values())
+    completed=states["complete"]
+    planned=len(book.expectedIds)
+    pending=Counter(d["need"] for d in book.deferred)
+    linked=Counter(p["source"] for d in book.covered for p in d["evidence"])
+    by_need=Counter(d["need"] for items in (book.plan,book.tabulated,book.deferred,book.covered,book.suppressed) for d in items)
     summary=dict(features=len(features),required=sum(bool(drawn[k]) or k in missing for k in features),
                  complete=completed,missing=counts["missing"],duplicate=counts["duplicate"],reference=counts["chain"],
                  conflicts=counts["conflict"],review=counts["review"],errors=counts["error"],
                  leaders=codes["leader"],overlaps=codes["text"],outside=codes["outside"],merged=len(book.merged),
                  candidateTotal=planned,candidateDrawn=len(book.plan),tabulated=len(book.tabulated),
+                 nativeTotal=len(book.dims),covered=len(book.covered),pending=len(book.deferred),
+                 unconfirmed=pending["verify"],optional=pending["reference"],hidden=counts["hidden"],
+                 unplacedRequired=codes["deferred"],tableOnly=states["tableOnly"],linkErrors=codes["link"],
                  coverage=round(100*len(book.plan)/planned,1) if planned else None,
                  result="需复核" if issues else "自动检查未发现异常")
-    return dict(summary=summary,issues=issues,basis="候选入图率只计附加原生尺寸。表列为按面核算的几何值，待核记录不计入已标注。实际设计覆盖率须对照独立真值。",
+    return dict(summary=summary,issues=issues,basis="附加入图率只计附加原生尺寸。孔表已载、表列测量、待核与隐藏分开核算。跨度不替代孔深。候选统计不能证明设计完整性。",
+                inventory=inventory,featureStates=dict(states),priorities=dict(by_need),proofRows=dict(linked),
                 codes=dict(codes),merged=book.merged)

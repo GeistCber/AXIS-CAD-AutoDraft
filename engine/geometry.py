@@ -30,15 +30,7 @@ from .features import identify
 from .recognition import extract
 from .views import score,extra_planes
 
-# View basis vectors, X cross Y gives the outward viewing direction.
-FRAMES={
-    "Z":((1,0,0),(0,1,0),(0,0,1)),
-    "-Z":((1,0,0),(0,-1,0),(0,0,-1)),
-    "-Y":((1,0,0),(0,0,1),(0,-1,0)),
-    "Y":((-1,0,0),(0,0,1),(0,1,0)),
-    "X":((0,1,0),(0,0,1),(1,0,0)),
-    "-X":((0,-1,0),(0,0,1),(-1,0,0))
-}
+from .topology import FRAMES
 
 
 def walk(shape,kind):
@@ -96,34 +88,48 @@ def read(path,axis,choices=None):
 
 def triangulate(faces,groups,path):
     face_id={f:h["id"] for h in groups for f in h["faces"]}
-    pos=[]
-    ranges=[]
-    idx=[]
-    for fid,face in enumerate(faces):
-        ranges.append(len(pos))
+    # Keep the existing binary layout but avoid millions of boxed Python
+    # floats, indices and tuples alongside the OCCT shape and final buffers.
+    meshes=[]
+    vertices=triangles=0
+    for face in faces:
         loc=TopLoc_Location()
         tri=BRep_Tool.Triangulation_s(face,loc)
+        meshes.append((tri,loc))
+        if tri and tri.NbTriangles():
+            vertices+=tri.NbNodes()
+            triangles+=tri.NbTriangles()
+    if not triangles:
+        raise ValueError("实体没有可显示的三角面")
+    pos=np.empty((vertices,7),dtype="<f4")
+    idx=np.empty((triangles,3),dtype="<u4")
+    vi=ti=0
+    ranges=[]
+    for fid,face in enumerate(faces):
+        ranges.append(vi)
+        tri,loc=meshes[fid]
         if not tri or tri.NbTriangles()==0:
             continue
         BRepLib_ToolTriangulatedShape.ComputeNormals_s(face,tri)
         tr=loc.Transformation()
         reverse=face.Orientation()==TopAbs_REVERSED
-        base=len(pos)-1
+        base=vi-1
         for i in range(1,tri.NbNodes()+1):
             p=tri.Node(i).Transformed(tr)
             n=tri.Normal(i).Transformed(tr)
             if reverse:
                 n.Reverse()
-            pos.append((*p.Coord(),*n.Coord(),face_id.get(fid,0)))
+            pos[vi]=(*p.Coord(),*n.Coord(),face_id.get(fid,0))
+            vi+=1
         for i in range(1,tri.NbTriangles()+1):
             a,b,c=tri.Triangle(i).Get()
-            idx.append((a+base,c+base,b+base) if reverse else (a+base,b+base,c+base))
-    if not idx:
-        raise ValueError("实体没有可显示的三角面")
+            idx[ti]=(a+base,c+base,b+base) if reverse else (a+base,b+base,c+base)
+            ti+=1
+    assert vi==vertices and ti==triangles
     with path.open("wb") as f:
         np.asarray([len(pos),len(idx)],dtype="<u4").tofile(f)
-        np.asarray(pos,dtype="<f4").tofile(f)
-        np.asarray(idx,dtype="<u4").tofile(f)
+        pos.tofile(f)
+        idx.tofile(f)
     return len(idx),ranges+[len(pos)]
 
 

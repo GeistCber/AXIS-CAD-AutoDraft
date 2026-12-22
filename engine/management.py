@@ -9,8 +9,11 @@ def register(book):
             if dim["id"].startswith("D"):
                 continue
             gid=dim.get("group")
-            refs=[f["id"] for f in book.data["features"] if gid and f.get("group")==gid]
-            fid=refs[0] if refs else "F0001"
+            source=gid or dim.get("sectionGroup")
+            refs=[f["id"] for f in book.data["features"] if source and f.get("group")==source]
+            if source and not refs:
+                raise ValueError(f"H{source:02d} 未关联到孔壁，请重新解析 STEP 并核实圆柱面")
+            fid=refs[0] if source else "F0001"
             dim["refs"]=refs or [fid]
             dim["fid"]=fid
             if gid:

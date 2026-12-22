@@ -153,6 +153,8 @@ def engineering(book,opts):
         # Individual positions and diameters are fully enumerated in the axis-aware table.
         items=[d for d in items if d["fid"] not in tabled or d["category"] not in ("定位","定形")]
     book.plan=choose(book,items,opts)
+    from .necessity import classify,table_evidence
+    classify(book)
     for i,d in enumerate(book.plan):
         d["sequence"]=i+1
     adaptive=min(20,10+len(book.plan)//12)
@@ -173,6 +175,7 @@ def engineering(book,opts):
     if not (book.grouped and compose(book,batches)):
         original(book,batches)
     index_pages(book,rows)
+    table_evidence(book)
     from .projections import draw_projection
     draw_projection(book,opts)
     from .presentation import supplement

@@ -139,4 +139,43 @@ def extract(faces,size,groups):
                          dict(lo=low,hi=high,height=rnd(high-low)))
     from .structure import structures
     structures(topo,size,result,emit)
+    reconcile_bores(groups,fs,result,emit)
     return topo,result
+
+
+def reconcile_bores(groups,faces,features,emit):
+    """Resolve each bore from its actual cylindrical patches, preserving earlier IDs.
+
+    The projection detector unions angular intervals along the axis. The general
+    cylinder pass groups by identical axial ends and can miss a split wall at an
+    intersecting hole. Use only the common span, never infer a drill depth.
+    """
+    from .features import closed
+    for g in groups:
+        members=[]
+        for point,ids in zip(g["pts"],g.get("memberFaces",[])):
+            parts=[faces[i] for i in ids]
+            if not parts or not all(p["type"]=="cylinder" and p["axis"]==2 and p["inward"]
+                                    and math.dist(p["origin"][:2],point)<TOL
+                                    and abs(2*p["radius"]-g["dia"])<TOL for p in parts):
+                continue
+            levels=sorted({z for p in parts for z in (p["lo"][2],p["hi"][2])})
+            spans=[(l,h) for l,h in zip(levels,levels[1:]) if h>l and
+                   closed([(p["angle"],p["sweep"]) for p in parts
+                           if p["lo"][2]<=l and p["hi"][2]>=h])]
+            if not spans or any(b-a>TOL for (_,a),(b,_) in zip(spans,spans[1:])):
+                continue
+            lo,hi=spans[0][0],spans[-1][1]
+            if abs(lo-g["low"])>TOL or abs(hi-g["high"])>TOL:
+                continue
+            match=next((f for f in features if f.get("hole") and f["axis"]==2
+                        and set(ids)==set(f["faces"]) and abs(f["params"]["lo"]-lo)<TOL
+                        and abs(f["params"]["hi"]-hi)<TOL),None)
+            if match is None:
+                match=emit("孔段",ids,[*point,(lo+hi)/2],2,
+                           dict(dia=g["dia"],lo=lo,hi=hi,length=rnd(hi-lo)),
+                           "分片孔壁，跨度仅代表整周共存区间，入口和深度待核",
+                           hole=True,group=g["id"],connected=[],splitWall=True)
+            match["group"]=g["id"]
+            members.append(match["id"])
+        g["members"]=members

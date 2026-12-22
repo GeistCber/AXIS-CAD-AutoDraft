@@ -93,6 +93,7 @@ class Sheet:
         self.relations=[]
         self.plan=[]
         self.tabulated=[]
+        self.covered=[]
         self.rows=[]
         self.datum={}
         if self.marked and self.options.get("mode","classic")!="classic" and "features" in data:
@@ -271,21 +272,23 @@ class Page:
                 y=sy-g["low"]*s
                 z=sy-g["high"]*s
                 if all(any(abs(a-x)<.005 and z-.01<=b<=y+.01 for a,b in cut) for x in (left,right)):
-                    spans.append((g["dia"],left,right,y,z))
+                    spans.append((g["dia"],left,right,y,z,g["id"]))
             if spans:
-                _,a,b,y,z=max(spans)
+                _,a,b,y,z,gid=max(spans)
                 if b-a>14:
                     self.dimension((a,y),(b,y),224)
-                _,a,b,y,z=min(spans)
+                    self.dims[-1]["sectionGroup"]=gid
+                _,a,b,y,z,gid=min(spans)
                 if len(spans)>1 and b-a>14:
                     self.dimension((a,z),(b,z),152)
+                    self.dims[-1]["sectionGroup"]=gid
         self.callouts(top,cy)
         self.table()
         self.text(229,121,"外廓    "+"  ×  ".join(fmt(v) for v in data["size"])+"  mm",3.35,"DIM",bold=True)
         self.text(406,121,"视向   "+data["axis"],3,"NOTE","end")
         self.line("NOTE",(229,230),(405,230))
         self.text(229,237,"剖切位置    Y = "+fmt(oy)+" mm",3.1,"DIM",bold=True)
-        self.text(406,237,"基准    主视包围盒中心",2.9,"NOTE","end")
+        self.text(406,237,"剖切坐标原点    主视包围盒中心",2.9,"NOTE","end")
         other=[c["axis"]+" 向 "+str(c["positions"])+" 处" for c in data.get("choices",[])
                if c["positions"] and c["axis"].strip("-")!=data["axis"].strip("-")]
         note="其他方向孔位    "+"   ·   ".join(other)+"    请切换视向复核" if other else "截线来自实体与平面的交线。斜孔、相交孔及开口槽需单独复核。"
@@ -334,9 +337,10 @@ class Page:
                 self.text(route.end[0]+5,route.end[1]-4.6,h["label"],2.65,"NOTE",g=h["id"],bold=True)
 
     def table(self):
+        self.groupRows={}
         self.box(8.3,208,213.5,7)
         self.line("FRAME",(8,208),(222,208))
-        for x,title in zip([14,34,72,101,132,166],["索引","数量 × 直径","轴向跨度","分度圆","角度间隔","判定"]):
+        for x,title in zip([12,34,72,101,132,166],["孔号 / 特征","数量 × 直径","轴向跨度","分度圆","角距 / 起角","判定"]):
             self.text(x,211.5,title,2.95,"FRAME",bold=True)
         step=min(7.05,42.3/max(1,len(self.groups)))
         for j,h in enumerate(self.groups):
@@ -344,13 +348,22 @@ class Page:
             p=h["pattern"]
             a=fmt(p["pitch"])+"°" if p and p["equal"] else ("不等分" if p else "—")
             status="等分孔组" if p and p["equal"] else "逐孔复核" if p else "内圆柱段"
+            self.groupRows[h["id"]]=y
+            if p and p["equal"] and "start" in p:
+                a+=" / "+fmt(p["start"])+"°"
+            linked=[f for f in self.data.get("features",[]) if f.get("group")==h["id"]]
+            owner=next((f for f in linked if f["type"]=="孔阵列"),linked[0] if linked else None)
+            if any(f.get("splitWall") for f in linked):
+                status="分片孔壁 · 核深"
+            if owner:
+                self.text(20,y,owner["id"],2.85,"NOTE",g=h["id"])
             parts=[h["label"],str(h["count"])+" × Ø"+fmt(h["dia"]),fmt(h["depth"]),
                    "Ø"+fmt(p["diameter"]) if p else "—",a,status]
             g=h["id"]
             self.add("row","WHITE",(9,y-step/2+.12,212,step-.24),g)
-            for x,value in zip([14,34,72,101,132,166],parts):
-                layer="DIM" if x==14 else "CUT" if p and not p["equal"] and x>=132 else "FRAME"
-                self.text(x,y,value,3.15,layer,g=g,bold=x==14)
+            for x,value in zip([11,34,72,101,132,166],parts):
+                layer="DIM" if x==11 else "CUT" if p and not p["equal"] and x>=132 else "FRAME"
+                self.text(x,y,value,3.15,layer,g=g,bold=x==11)
             self.line("NOTE",(11,y+step/2),(219,y+step/2))
         if not self.groups:
             self.text(14,227,"本页未列出孔段",3.3,"NOTE")

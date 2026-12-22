@@ -34,7 +34,7 @@ def launch():
     for f in ("Axis.AutoCAD.dll","Axis.Probe.dll"):
         shutil.copyfile(args.bin/f,runtime/f)
     shutil.copyfile(args.template,home/"blank.dwt")
-    initial=home/"AXIS-live.dwg"
+    initial=home/("AXIS-"+args.name+".dwg" if args.comparison else "AXIS-live.dwg")
     shutil.copyfile(args.template,initial)
     log=[]
     for code in inputs:
@@ -46,6 +46,9 @@ def launch():
         shutil.copyfile(folder/"sheet.dxf",bundle/"sheet.dxf")
         if args.comparison:
             (bundle/"layout.txt").write_text("\t".join(str(int(info[k])) for k in ("focus","pages","register")),encoding="ascii")
+            if "links" in info:
+                assert len(info["links"])==info["dimensions"]
+                (bundle/"links.tsv").write_text("".join(f"{k}\t{v}\n" for k,v in info["links"].items()),encoding="ascii")
         if not args.evidence_only and (args.comparison or code in ("REF-shaft","gt","gt-small","AX-160","BOX905")):
             (bundle/"keep").touch()
         log.append(code+"\t"+str(info["dimensions"]))
@@ -53,9 +56,14 @@ def launch():
     shutil.copyfile(source/inputs[0]/"sheet.dxf",home/"out/latest.dxf")
     env=dict(os.environ,AXIS_PROBE=str(home),AXIS_DLL=(runtime/"Axis.AutoCAD.dll").as_posix(),
              AXIS_TRIAL_DLL=(runtime/"Axis.Probe.dll").as_posix())
+    startup=None
+    if args.comparison:
+        startup=subprocess.STARTUPINFO()
+        startup.dwFlags|=subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow=3  # SW_SHOWMAXIMIZED for a two-frame desktop review
     proc=subprocess.Popen([str(Path(os.environ["AutoCADDir"])/"acad.exe"),str(initial),
                            "/nologo","/b",str(ROOT/"tools/live.scr")],cwd=home,env=env,
-                           stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,startupinfo=startup)
     print("AutoCAD",proc.pid,home,flush=True)
     for _ in range(35):
         if (home/"live.tsv").exists():

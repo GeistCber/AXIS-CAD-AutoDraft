@@ -233,7 +233,7 @@ def export(sheet,folder):
     folder.mkdir(exist_ok=True,parents=True)
     if sheet.quality and sheet.marked:
         import json
-        payload=dict(tabulated=sheet.tabulated,relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
+        payload=dict(covered=sheet.covered,tabulated=sheet.tabulated,relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
                      hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
                      native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
         (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")

@@ -38,6 +38,7 @@ def check(path,args):
 def run():
     parser=argparse.ArgumentParser()
     parser.add_argument("version")
+    parser.add_argument("--only",nargs="+",help="Run only the listed case IDs, requiring every input")
     parser.add_argument("--workers",type=int,default=1)
     parser.add_argument("--plugin",type=Path,default=ROOT/"bin/Release/Axis.AutoCAD.dll")
     parser.add_argument("--acad",type=Path,default=Path(os.environ.get("AutoCADDir","."))/"accoreconsole.exe")
@@ -48,6 +49,9 @@ def run():
     public_step.CACHE.mkdir(exist_ok=True,parents=True)
     assert args.plugin.exists() and args.template.exists() and args.acad.exists()
     paths=sorted(args.base.glob("cases/*/test.json"))
+    if args.only:
+        paths=[p for p in paths if p.parent.name in args.only]
+        assert {p.parent.name for p in paths}==set(args.only)
     assert paths
     def one(path):
         try:

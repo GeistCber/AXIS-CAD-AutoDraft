@@ -3,22 +3,19 @@ import math
 from collections import defaultdict
 from itertools import combinations
 
-from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve
-from OCP.BRep import BRep_Tool
-from OCP.TopoDS import TopoDS
-from OCP.GeomAbs import GeomAbs_Line
-from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepGProp import BRepGProp
-from OCP.Bnd import Bnd_Box
-from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Cone
-from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_REVERSED, TopAbs_EDGE, TopAbs_VERTEX
-from OCP.TopExp import TopExp_Explorer
-from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from .features import closed
 
 AXES = ((1,2),(0,2),(0,1))
+# View basis vectors, X cross Y gives the outward viewing direction.
+FRAMES={
+    "Z":((1,0,0),(0,1,0),(0,0,1)),
+    "-Z":((1,0,0),(0,-1,0),(0,0,-1)),
+    "-Y":((1,0,0),(0,0,1),(0,-1,0)),
+    "Y":((-1,0,0),(0,0,1),(0,1,0)),
+    "X":((0,1,0),(0,0,1),(1,0,0)),
+    "-X":((0,-1,0),(0,0,1),(-1,0,0))
+}
 TOL = .001
 
 
@@ -39,6 +36,7 @@ def cardinal(d):
 
 
 def indices(shape,kind,table):
+    from OCP.TopExp import TopExp_Explorer
     it=TopExp_Explorer(shape,kind)
     found=set()
     while it.More():
@@ -48,6 +46,18 @@ def indices(shape,kind,table):
 
 
 def graph(faces):
+    # Only load OCCT in the STEP worker, not in the persistent preview server.
+    from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve
+    from OCP.BRep import BRep_Tool
+    from OCP.TopoDS import TopoDS
+    from OCP.GeomAbs import GeomAbs_Line
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepGProp import BRepGProp
+    from OCP.Bnd import Bnd_Box
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Cone
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_REVERSED, TopAbs_EDGE, TopAbs_VERTEX
+    from OCP.TopTools import TopTools_IndexedMapOfShape
     records=[]
     edges,vertices=TopTools_IndexedMapOfShape(),TopTools_IndexedMapOfShape()
     owners=defaultdict(list)
