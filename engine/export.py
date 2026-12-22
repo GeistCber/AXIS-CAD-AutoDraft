@@ -22,7 +22,7 @@ def pdf(sheet,path):
     else:
         normal=bold="STSong-Light"
         pdfmetrics.registerFont(UnicodeCIDFont(normal))
-    out=Canvas(str(path),pagesize=(420*mm,297*mm),pageCompression=1)
+    out=Canvas(str(path),pagesize=tuple(v*mm for v in sheet.papersize),pageCompression=1)
     out.setTitle(sheet.title)
     out.setAuthor("Axis")
     for page in sheet.pages:
@@ -34,7 +34,7 @@ def pdf(sheet,path):
 def draw_page(sheet,out,normal,bold):
     from reportlab.lib.colors import HexColor
     from reportlab.lib.units import mm
-    out.scale(mm,mm)
+    out.scale(mm*sheet.factor,mm*sheet.factor)
     out.setLineJoin(1)
     out.setLineCap(1)
     for kind,layer,v,g in sheet.objects:
@@ -172,7 +172,7 @@ def dxf_page(sheet,doc,m,Align,offset,style):
         attr={"layer":"AX_DIM"}
         if dm["kind"]=="linear":
             ent=m.add_linear_dim(pos(dm["base"]),pos(dm["a"]),pos(dm["b"]),
-                            angle=90 if dm["vertical"] else 0,text=dm.get("prefix","")+"<>",dimstyle=style.dxf.name,dxfattribs=attr)
+                            angle=90 if dm["vertical"] else 0,text=dm.get("prefix","")+("(<>)" if dm.get("reference") else "<>"),dimstyle=style.dxf.name,dxfattribs=attr)
         elif dm["kind"]=="aligned":
             ent=m.add_aligned_dim(pos(dm["a"]),pos(dm["b"]),dm["distance"],dimstyle=style.dxf.name,dxfattribs=attr)
         elif dm["kind"]=="radius":
@@ -195,7 +195,8 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             ent.commit()
             ent.dimension.dxf.dimtype |= 128
         dim=ent.dimension
-        dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,dm["fid"]),(1040,float(dm["value"]))])
+        dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,dm["fid"]),(1040,float(dm["value"]))]+
+                      [(1000,key) for key in dm.get("refs",[])[1:500]])
         measured=dim.get_measurement()
         if dm["kind"]=="ordinate":
             measured=abs(measured[int(dm["vertical"])])
@@ -214,7 +215,8 @@ def export(sheet,folder):
     folder.mkdir(exist_ok=True,parents=True)
     if sheet.options and sheet.marked:
         import json
-        payload=dict(deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
+        payload=dict(overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
+                     hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
                      native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
         (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
     pdf(sheet,folder/"sheet.pdf")

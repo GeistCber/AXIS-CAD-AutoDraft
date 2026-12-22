@@ -1,7 +1,10 @@
 """Verify the dimension graphics on reopening DWG copies in AutoCAD 2023."""
 import argparse, json, os, re, shutil, subprocess, tempfile, itertools
 from pathlib import Path
-from public_step import ROOT,sha,crossings
+if __package__:
+    from .public_step import ROOT,sha,crossings
+else:
+    from public_step import ROOT,sha,crossings
 
 def inspect(path, ref, acad, plugin):
     with tempfile.TemporaryDirectory(dir=ROOT/".cache") as run:
@@ -25,7 +28,10 @@ def inspect(path, ref, acad, plugin):
            re.findall(r"AXIS_EDGE (\d+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+)",log)]
     assert {line[0] for line in lines}==set(range(ref["leaders"]))
     count=sum(crossings([(a,b),(c,d)]) for (i,a,b),(j,c,d) in itertools.combinations(lines,2) if i!=j)
-    return {"dimensions":len(values),"lines":len(lines),"crossings":count,"max_error":round(discrepancy,7),
+    linked=re.search(r"AXIS_LINKS linked=(\d+) live=(\d+) errors=(\d+)",log)
+    if ref.get("nativeKinds"):
+        assert linked and tuple(map(int,linked.groups()))==(len(values),len(values),0),log[-400:]
+    return {"linkReport":linked[0] if linked else None,"dimensions":len(values),"lines":len(lines),"crossings":count,"max_error":round(discrepancy,7),
             "dwg_sha256":sha(path),"view":view[0],"measured_mm":values}
 
 if __name__=="__main__":

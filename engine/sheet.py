@@ -55,6 +55,12 @@ class Sheet:
     capacity=8
 
     def __init__(self,data,title,code,selected=None,hidden=False,marked=True,centers=True,options=None):
+        from .presentation import PAPERS
+        from .datum import settings
+        self.options=settings(options)
+        self.paper=self.options.get("paper","A3")
+        self.papersize=PAPERS[self.paper]
+        self.factor=min(self.papersize[0]/420,self.papersize[1]/297)
         self.data=data
         self.title=title
         self.code=code
@@ -64,7 +70,7 @@ class Sheet:
         self.marked=marked
         self.centers=centers
         w,h,d=data["size"]
-        self.scale=fit_scale(min(143/w,146/h,57/d))
+        self.scale=fit_scale(min(143/w,146/h,57/d)*self.factor)/self.factor
         self.pages=[]
 
         def append(groups):
@@ -81,7 +87,9 @@ class Sheet:
         for j in range(n):
             append(self.groups[math.ceil(j*len(self.groups)/n):math.ceil((j+1)*len(self.groups)/n)])
         self.dims=[]
-        self.options=options or {}
+        self.quality={}
+        self.notes={}
+        self.views=[]
         self.plan=[]
         self.rows=[]
         self.datum={}
@@ -94,13 +102,18 @@ class Sheet:
                 dm.setdefault("id",f"P{i}N{j}")
                 dm.setdefault("fid",next((f["id"] for f in data.get("features",[]) if dm.get("group") and f.get("group")==dm["group"]),"F0001"))
             self.dims.extend(page.dims)
+        if self.options.get("mode","classic")!="classic" and self.marked:
+            from .quality import inspect
+            from .management import register
+            register(self)
+            self.quality=inspect(self)
 
     def svg(self):
         if len(self.pages)==1:
             yield from self.pages[0].svg()
             return
         height=305*len(self.pages)-8
-        yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 {height}" width="420mm" height="{height}mm">'
+        yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 {height}" width="{self.papersize[0]}mm" height="{height*self.factor}mm">'
         for i,page in enumerate(self.pages):
             yield f'<g transform="translate(0 {305*i})">'
             yield from page.svg(nested=True)
@@ -111,6 +124,8 @@ class Sheet:
 class Page:
     def __init__(self,book,groups):
         self.data,self.title,self.code=book.data,book.title,book.code
+        self.factor,self.paper,self.papersize=book.factor,book.paper,book.papersize
+        self.repeat=bool(book.pages and book.options.get("mode","classic")!="classic")
         self.scale,self.centers,self.hidden=book.scale,book.centers,book.hidden
         self.marked=book.marked
         self.groups=groups
@@ -235,13 +250,13 @@ class Page:
                 self.arrow((x,cy-4.5),(x,cy),2.7,"FRAME")
                 self.text(x,cy+8.6,"A",3.4,"FRAME","middle",bold=True)
             # Anchor the extension lines to extrema, not to the bounding box corners.
-            if plan and elev:
+            if plan and elev and not self.repeat:
                 self.dimension((ax-w/2,min(plan)[1]),(ax+w/2,max(plan)[1]),42)
                 self.dimension((min(plan,key=lambda p:p[1])[0],ay-h/2),
                                (max(plan,key=lambda p:p[1])[0],ay+h/2),23,True)
                 self.dimension((max(elev,key=lambda p:-p[1])[0],by-d/2),
                                (max(elev,key=lambda p:p[1])[0],by+d/2),400,True)
-        if cut and self.marked:
+        if cut and self.marked and not self.repeat:
             # Only dimension coaxial sections with actual wall traces on both sides.
             spans=[]
             for g in self.groups:
@@ -301,7 +316,12 @@ class Page:
             pre=(str(h["count"])+"×" if h["count"]>1 else "")
             jobs.append((pts,rad,pre+"Ø"+fmt(h["dia"]),False))
             labels.append((h,h["dia"],pre))
-        routes=route_leaders(jobs,cut_y)
+        fixed=[(a,b) for kind,layer,lines,_ in self.objects if kind=="path" and layer=="DIM"
+               for line in lines for a,b in pairwise(line)]
+        contour=[(a,b) for kind,layer,lines,_ in self.objects if kind=="path" and layer=="LINE"
+                 for line in lines for a,b in pairwise(line) if min(a[0],b[0])<68 or
+                 (max(a[0],b[0])>184 and min(a[0],b[0])<222)]
+        routes=route_leaders(jobs,cut_y,fixed,contour)
         if routes is None:
             raise LayoutFull
         for route,(_,_,label,pitch),(h,dia,pre) in zip(routes,jobs,labels):
@@ -343,14 +363,14 @@ class Page:
         self.text(70,274,"孔径来自内圆柱面，跨度只表示圆柱段的轴向范围。",3.2)
         self.text(70,282,"仅供审图。公差、材料与工艺要求须经工程确认。",3.2)
         for x,y,lab,value in [(217,266,"图号",self.code),(217,281,"版本","A    /    审阅稿"),
-                             (300,266,"比例",ratio(self.scale)),(300,281,"单位","mm"),
-                             (362,266,"幅面","A3"),(362,281,"页码",f"{page} / {count}")]:
+                             (300,266,"比例",ratio(self.scale*self.factor)),(300,281,"单位","mm"),
+                             (362,266,"幅面",self.paper),(362,281,"页码",f"{page} / {count}")]:
             self.text(x,y,lab,3,"NOTE")
             self.text(x+15,y,value,3.65,"INK",bold=True)
 
     def svg(self,nested=False):
         unit="" if nested else "mm"
-        yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="420{unit}" height="297{unit}" font-family="Arial, Microsoft YaHei, sans-serif" stroke-linejoin="round" stroke-linecap="round">'
+        yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="{420 if nested else self.papersize[0]}{unit}" height="{297 if nested else self.papersize[1]}{unit}" font-family="Arial, Microsoft YaHei, sans-serif" stroke-linejoin="round" stroke-linecap="round">'
         yield '<rect width="420" height="297" fill="white"/>'
         targets={i:d for d in self.dims for i in range(d["start"],d["end"])}
         for index,(kind,layer,v,g) in enumerate(self.objects):

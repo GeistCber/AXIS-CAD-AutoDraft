@@ -216,6 +216,49 @@ namespace Axis.Host
             catch { source.Dispose(); throw; }
         }
 
+        static TypedValue[] Metadata(Dimension dim)
+        {
+            using (var data = dim.GetXDataForApplication("AXIS"))
+                return data?.AsArray() ?? Array.Empty<TypedValue>();
+        }
+
+        static double Nominal(Dimension d)
+        {
+            double value=d.Measurement;
+            if (d is Point3AngularDimension || d is LineAngularDimension2) value*=180.0/Math.PI;
+            return d is OrdinateDimension ? Math.Abs(value) : value;
+        }
+
+        [CommandMethod("AXISLOCATE", CommandFlags.Modal | CommandFlags.Redraw)]
+        public void Locate()
+        {
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            var ed=doc.Editor;
+            var db=doc.Database;
+            var prompt=ed.GetString("\n尺寸或特征编号 <首个工程尺寸>: ");
+            if(prompt.Status!=PromptStatus.OK && prompt.Status!=PromptStatus.None) return;
+            var key=(prompt.StringResult??"").Trim();
+            using(var tx=db.TransactionManager.StartOpenCloseTransaction())
+            {
+                var space=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);
+                var dimensions=space.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead))
+                    .OfType<Dimension>().Where(d=>d.Layer=="AX_DIM")
+                    .Select(d=>new {Dim=d, Tags=Metadata(d)}).Where(x=>x.Tags.Length>=4)
+                    .OrderByDescending(x=>x.Tags[1].Value.ToString().StartsWith("D")).ToList();
+                var hit=dimensions.FirstOrDefault(x=>key.Length==0 || x.Tags.Any(t=>
+                    t.TypeCode==1000 && String.Equals(t.Value.ToString(),key,StringComparison.OrdinalIgnoreCase)));
+                if(hit==null) {ed.WriteMessage("\nAXIS 未找到关联的尺寸对象。");return;}
+                var d=hit.Dim;
+                var extents=d.GeometricExtents;
+                double margin=Math.Max(1,Math.Abs(d.Dimtxt*d.Dimscale)*9);
+                var v=new Vector3d(margin,margin,0);
+                FitSheet(ed,new Extents3d(extents.MinPoint-v,extents.MaxPoint+v));
+                ed.SetImpliedSelection(new[]{d.ObjectId});
+                ed.WriteMessage($"\nAXIS_SELECTED id={hit.Tags[1].Value} feature={hit.Tags[2].Value} type={d.GetType().Name} value={Nominal(d):0.####} handle={d.Handle}\n");
+                ed.UpdateScreen();
+            }
+        }
+
         [CommandMethod("AXISCHECK")]
         public void Check()
         {
@@ -231,12 +274,14 @@ namespace Axis.Host
                 // compute it in a writable transaction, then discard the cache changes.
                 var values=string.Join(", ",dims.Select(d=>{
                     tr.GetObject(d.ObjectId,OpenMode.ForWrite);
-                    double value = d.Measurement;
-                    if (d is Point3AngularDimension || d is LineAngularDimension2)
-                        value = value * 180.0 / Math.PI;
+                    double value = Nominal(d);
                     return value.ToString("0.####",CultureInfo.InvariantCulture);
                 }));
                 doc.Editor.WriteMessage($"\nAXIS_CHECK dimensions={dims.Count} measured_mm=[{values}]");
+                var linked=dims.Select(d=>new {Dim=d, Tags=Metadata(d)}).Where(p=>p.Tags.Length>=4).ToList();
+                int mismatches=linked.Count(p=>Math.Abs(Convert.ToDouble(p.Tags[3].Value)-Nominal(p.Dim))>.0002);
+                int live=dims.Count(d=>HasGraphics(tr,d));
+                doc.Editor.WriteMessage($"\nAXIS_LINKS linked={linked.Count} live={live} errors={mismatches}\n");
                 if (Environment.GetEnvironmentVariable("AXIS_TRACE_LEADERS")=="1")
                 {
                     int index=0;

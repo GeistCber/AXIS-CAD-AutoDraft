@@ -44,6 +44,42 @@ def exercise(p):
     ready(p)
     expect(p.locator("#sectionMode")).to_have_value("local")
     p.screenshot(path=str(art/"views.png"))
+    def update(button):
+        with p.expect_response("**/api/preview",timeout=45000) as res:
+            p.locator(button).click()
+        assert res.value.ok,res.value.text()[:150]
+        ready(p)
+        return res.value.json()["meta"]
+    p.locator('[data-tab=rules]').click()
+    p.locator("#modeChoice").select_option("detail")
+    p.locator("#methodChoice").select_option("baseline")
+    p.locator("#paperChoice").select_option("A2")
+    p.locator("#projectionChoice").select_option("first")
+    p.locator("#datumChoice").select_option("custom")
+    for j in range(3):
+        p.locator(".xyz").nth(j).fill(str(-10-j))
+    p.locator("#engPanel details summary").click()
+    p.locator("#n-material").fill("演示输入")
+    m=update("#applyRules")
+    assert m["datumInfo"]["origin"]==[-10,-11,-12] and m["notes"]["material"]=="演示输入"
+    assert m["paper"]=="A2" and "detail" in m["views"] and "aligned" in m["views"]
+    p.locator('[data-tab=dims]').click()
+    p.locator("#dimSearch").fill("腰形槽长")
+    p.locator("#dimList button").first.click()
+    uid=p.locator("#dimList button").first.get_attribute("data-dim")
+    pg=p.locator("#dimView option").last.get_attribute("value")
+    p.locator("#dimView").select_option(pg)
+    p.locator("#dimMove").fill("3")
+    m=update("#dimApply")
+    assert any(d["id"]==uid and d["offset"] and d["view"]==pg for d in m["plan"])
+    p.screenshot(path=str(art/"dimensions.png"))
+    p.locator("#dimHide").check()
+    assert any(d["id"]==uid for d in update("#dimApply")["hiddenDims"])
+    p.locator('[data-tab=qa]').click()
+    p.locator("#checkList details button").first.click()
+    p.screenshot(path=str(art/"quality.png"))
+    p.locator('[data-tab=rules]').click()
+    assert not update("#automatic")["hiddenDims"]
     p.locator("#export").click()
     expect(p.locator(".receipt")).to_be_visible(timeout=30000)
     assert not errors,errors

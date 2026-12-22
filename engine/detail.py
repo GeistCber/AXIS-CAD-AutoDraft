@@ -34,21 +34,6 @@ def table_pages(book,rows):
                 page.text(25+j*60,y,value,3.65,"INK" if not row else "DIM",bold=not row)
 
 
-def selected_dims(items):
-    kept={}
-    for d in items:
-        key=("基准" if d["category"]=="定位" else d["label"],d["axis"],round(d["value"],4),d.get("prefix"))
-        if d["category"]=="定位":
-            key+=tuple(sorted((d["a"][d["axis"]],d["b"][d["axis"]])) )
-        if d["category"]=="孔系":
-            key+=(d["a"][d["axis"]] if d["axis"] is not None else d["value"],)
-        if key in kept:
-            kept[key]["refs"].append(d["fid"])
-        else:
-            kept[key]=d
-    return list(kept.values())
-
-
 def partitions(dims):
     byview=defaultdict(list)
     for d in dims:
@@ -79,10 +64,14 @@ def render_dim(pg,d,p,q,trans,slot,rect):
     s=pg.scale
     prefix=d.get("prefix","")
     label=prefix+fmt(d["value"])
+    adj=d.get("offset",0)
+    if d.get("reference"):
+        label="("+label+")"
     extra={}
     if k in ("linear","ordinate"):
         vert=VIEWS[d["view"]].index(d["axis"])==1
         off=(x+w+8 if slot else x-8) if vert else (y-8 if slot else y+h+8)
+        off+=adj
         if k=="linear":
             pg.dimension(p,q,off,vert)
             dm=pg.dims[-1]
@@ -98,7 +87,7 @@ def render_dim(pg,d,p,q,trans,slot,rect):
                     lx=x+w/2
                 pg.line("DIM",(off,min(ly,p[1])),(off,max(ly,p[1]))) if vert else pg.line("DIM",(min(lx,p[0]),off),(max(lx,p[0]),off))
             pg.text(lx,ly,label,3.45,"DIM","middle",angle=-90 if vert else 0,bold=True)
-            dm.update(end=len(pg.objects),location=[lx,ly],prefix=prefix)
+            dm.update(end=len(pg.objects),location=[lx,ly],prefix=prefix,reference=d.get("reference"))
             return dm
         end=(off,q[1]) if vert else (q[0],off)
         pg.line("DIM",q,end)
@@ -106,7 +95,7 @@ def render_dim(pg,d,p,q,trans,slot,rect):
         loc=(end[0]-4,end[1]-3)
         extra=dict(a=p,b=q,base=end,vertical=vert)
     elif k in ("diameter","radius"):
-        loc=(x+w+11,y+h/2-10)
+        loc=(x+w+11,y+h/2-10+adj)
         if k=="diameter":
             q=(p[0]+(q[0]-p[0])*.8660254037844386,p[1]-(q[0]-p[0])*.5)
         pg.line("DIM",p,q,(loc[0]-9,loc[1]+3),(loc[0]+10,loc[1]+3))
@@ -115,13 +104,13 @@ def render_dim(pg,d,p,q,trans,slot,rect):
         extra=dict(center=p,tip=q,prefix=prefix)
     elif k=="aligned":
         a=math.atan2(q[1]-p[1],q[0]-p[0])
-        vx,vy=math.sin(a)*8,-math.cos(a)*8
+        vx,vy=math.sin(a)*(8+adj),-math.cos(a)*(8+adj)
         u,v=(p[0]+vx,p[1]+vy),(q[0]+vx,q[1]+vy)
         pg.line("DIM",p,u,v,q)
         pg.arrow(u,v)
         pg.arrow(v,u)
         loc=((u[0]+v[0])/2+vx*.4,(u[1]+v[1])/2+vy*.4)
-        extra=dict(a=p,b=q,base=u,distance=8/s)
+        extra=dict(a=p,b=q,base=u,distance=(8+adj)/s)
     else:
         center=trans(d["center"])
         a=d["startAngle"]
@@ -129,6 +118,22 @@ def render_dim(pg,d,p,q,trans,slot,rect):
             t=math.radians(t)
             return (center[0]+math.cos(t)*r,center[1]-math.sin(t)*r)
         radius=math.dist(p,center)+7 if "等分" in d["label"] else 14
+        radius=max(5,radius+adj)
+        if not adj:
+            from .quality import hits,text_box
+            middle=a+d["value"]/2
+            for delta in (0,5,-5,10,-10,16,22,28):
+                trial=radius+delta
+                if trial<4:
+                    continue
+                atx,aty=at(middle,trial+5)
+                limit=text_box((atx,aty,label+"°",3.5,"middle",0,True))
+                if not (x-20<limit[0]<limit[2]<x+w+20 and y-18<limit[1]<limit[3]<y+h+18):
+                    continue
+                if not any(hits(aa,bb,limit) for obj,layer,lines,_ in pg.objects if obj=="path" and layer=="LINE"
+                           for line in lines for aa,bb in zip(line,line[1:])):
+                    radius=trial
+                    break
         arc=[at(a+d["value"]*i/24,radius) for i in range(25)]
         pg.line("DIM",center,arc[0])
         pg.line("DIM",center,arc[-1])
@@ -136,6 +141,12 @@ def render_dim(pg,d,p,q,trans,slot,rect):
         pg.arrow(arc[0],arc[2])
         pg.arrow(arc[-1],arc[-3])
         loc=at(a+d["value"]/2,radius+5)
+        if not adj:
+            box=text_box((*loc,label+"°",3.5,"middle",0,True))
+            if any(hits(aa,bb,box) for shape,layer,lines,_ in pg.objects if shape=="path" and layer=="LINE"
+                   for line in lines for aa,bb in zip(line,line[1:])):
+                loc=(x+w/2,y+h+11)
+                pg.line("DIM",arc[12],(loc[0],loc[1]-3))
         extra=dict(center=center,a=p,b=q,base=arc[12])
         label+="°"
     pg.text(*loc,label,3.5,"DIM","middle",bold=True)
@@ -146,14 +157,16 @@ def render_dim(pg,d,p,q,trans,slot,rect):
 
 def engineering(book,opts):
     data=book.data
-    book.datum=dict(name="左下后基准",origin=[-v/2 for v in data["size"]])
-    items,rows=candidates(data,book.groups,book.datum["origin"])
+    from .datum import datums
+    from .schedule import choose,distribute
+    book.datum=datums(data,opts)
+    items,rows=candidates(data,book.groups,book.datum["origin"],opts.get("method","mixed"))
     book.rows=rows
-    book.plan=selected_dims(items)
+    book.plan=choose(book,items,opts)
     for i,d in enumerate(book.plan):
-        d["id"]=f"D{i+1:04d}"
+        d["sequence"]=i+1
     budget={"compact":4,"standard":10,"detail":36}.get(opts.get("mode"),10)
-    batches=list(partitions(book.plan))[:budget]
+    batches=distribute(partitions(book.plan),budget)
     book.deferred=[d for d in book.plan if all(d not in batch for _,batch in batches)]
     book.plan=[d for _,batch in batches for d in batch]
     names={"top":"主视","front":"正投影","side":"右视"}
@@ -214,3 +227,5 @@ def engineering(book,opts):
     table_pages(book,rows)
     from .projections import draw_projection
     draw_projection(book,opts)
+    from .presentation import supplement
+    supplement(book,opts)

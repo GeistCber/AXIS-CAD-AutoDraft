@@ -50,6 +50,7 @@ def candidates(data,groups,origin,method="mixed"):
         tip[b]+=r*math.sin(phase)
         add(f,label,o,tip,kind="radius" if radial else "diameter",view=f["view"],
             value=r if radial else r*2,category="定形")
+    dense=sum(g["count"] for g in groups)>12
     for g in groups:
         f=bygroup.get(g["id"])
         if not f:
@@ -68,9 +69,10 @@ def candidates(data,groups,origin,method="mixed"):
             angle(f,f'{len(pts)} 等分 · 起始 {rnd(start)}°',[x,y,z],"top",pat["pitch"],start,pat["diameter"]/2)
             for j in (0,1):
                 span(f,"阵列中心"+"XY"[j],j,origin[j],(x,y)[j],[x,y,z],category="定位")
-        if method=="ordinate" or (len(pts)>10 and not ring):
+        if method=="ordinate" or (method=="mixed" and (len(pts)>10 or dense)):
+            ordered=sorted(pts,key=lambda p:math.atan2(p[1]-pat["center"][1],p[0]-pat["center"][0])%math.tau) if pat else pts
             tables.extend(dict(group=g["label"],fid=f["id"],n=i+1,x=rnd(x-origin[0]),y=rnd(y-origin[1]),
-                               point=[x,y],dia=g["dia"],z=z) for i,(x,y) in enumerate(pts))
+                               point=[x,y],dia=g["dia"],z=z) for i,(x,y) in enumerate(ordered))
             if method!="ordinate":
                 continue
         if ring and method!="ordinate":
@@ -78,12 +80,15 @@ def candidates(data,groups,origin,method="mixed"):
         for k in (0,1):
             uniq=sorted({p[k] for p in pts})
             pp={p[k]:p+[z] for p in pts}
+            if method=="symmetric" and len(uniq)==2 and abs(sum(uniq)-2*origin[k])<.001:
+                add(f,"对称孔距 "+"XY"[k],pp[uniq[0]],pp[uniq[1]],k,category="定位",prefix="SYM ")
+                continue
             for i,n in enumerate(uniq):
                 if method in ("baseline","ordinate") or not i:
                     span(f,"孔位 "+"XY"[k],k,origin[k],n,pp[n],category="定位",
                          kind="ordinate" if method=="ordinate" else "linear")
                 else:
-                    if i==1 and len(uniq)>2 and all(abs(b-a-(uniq[1]-uniq[0]))<.0005 for a,b in pairwise(uniq)):
+                    if method!="chain" and i==1 and len(uniq)>2 and all(abs(b-a-(uniq[1]-uniq[0]))<.0005 for a,b in pairwise(uniq)):
                         step=rnd(uniq[1]-uniq[0])
                         add(f,"等距 "+"XY"[k],pp[uniq[0]],pp[uniq[-1]],k,category="定位",
                             pitch=step,count=len(uniq)-1,prefix=f"{len(uniq)-1}×{step:g} = ")

@@ -226,8 +226,18 @@ def process(path,folder,axis="auto",progress=print):
     ntri,ranges=triangulate(faces,groups,folder/"part.bin")
     progress("投影主视图 · 计算遮挡")
     use_exact=len(faces)<=1900
+    fallback=[]
     def view(direction):
-        return exact(shape,direction,max(size)) if use_exact else project(shape,direction)
+        if not use_exact:
+            return project(shape,direction)
+        lines=exact(shape,direction,max(size))
+        k=next(i for i,v in enumerate(direction) if v)
+        w,h=[v for i,v in enumerate(size) if i!=k]
+        if any(abs(x)>w/2+.005 or abs(y)>h/2+.005 for group in lines.values() for line in group for x,y in line):
+            # Never anchor a dimension to a spurious unbounded HLR curve.
+            fallback.append("XYZ"[k])
+            return project(shape,direction)
+        return lines
     top=view((0,0,1))
     progress("投影侧视图 · 生成剖面")
     front=view((0,-1,0))
@@ -248,7 +258,7 @@ def process(path,folder,axis="auto",progress=print):
         extra["aux"]=project(shape,tuple(slope["normal"]))
     data=dict(size=size.round(6).tolist(),axis=axis,choices=choices,origin=origin.round(6).tolist(),faces=len(faces),
               volume=round(abs(props.Mass()),3),triangles=ntri,groups=groups,datum=datum,off=off,
-              partType=choices[0]["family"],cuts=cuts,extraViews=extra,
+              partType=choices[0]["family"],fallback=fallback,cuts=cuts,extraViews=extra,
               topology=topology,features=features,ranges=ranges,side=view((1,0,0)),partial=partial,top=top,front=front,section=sec,exact=use_exact)
     (folder/"part.json").write_text(json.dumps(data,separators=(",",":")),encoding="utf-8")
     return data
