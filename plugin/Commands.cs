@@ -231,7 +231,10 @@ namespace Axis.Host
                 // compute it in a writable transaction, then discard the cache changes.
                 var values=string.Join(", ",dims.Select(d=>{
                     tr.GetObject(d.ObjectId,OpenMode.ForWrite);
-                    return d.Measurement.ToString("0.####",CultureInfo.InvariantCulture);
+                    double value = d.Measurement;
+                    if (d is Point3AngularDimension || d is LineAngularDimension2)
+                        value = value * 180.0 / Math.PI;
+                    return value.ToString("0.####",CultureInfo.InvariantCulture);
                 }));
                 doc.Editor.WriteMessage($"\nAXIS_CHECK dimensions={dims.Count} measured_mm=[{values}]");
                 if (Environment.GetEnvironmentVariable("AXIS_TRACE_LEADERS")=="1")

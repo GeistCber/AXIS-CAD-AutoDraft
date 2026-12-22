@@ -59,7 +59,7 @@ async function load(sample,axis='auto'){
     await sleep(350)
   }
   busy('正在生成工程图','关联孔段与尺寸')
-  const q={key,axis,title:sample.title,code:sample.code,marked:true,centers:true,hidden:false}
+  const q={key,axis,title:sample.title,code:sample.code,engineering:{mode:new URLSearchParams(location.search).has('learn')?'classic':'standard'},marked:true,centers:true,hidden:false}
   const [preview,bin]=await Promise.all([request('preview',q),fetch('/api/mesh/'+key).then(r=>r.arrayBuffer())])
   if(token!==version)return
   if(review)endReview()

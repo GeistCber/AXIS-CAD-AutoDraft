@@ -54,7 +54,7 @@ class Sheet:
     """A drawing set. Selection controls inclusion, capacity controls pagination."""
     capacity=8
 
-    def __init__(self,data,title,code,selected=None,hidden=False,marked=True,centers=True):
+    def __init__(self,data,title,code,selected=None,hidden=False,marked=True,centers=True,options=None):
         self.data=data
         self.title=title
         self.code=code
@@ -81,8 +81,18 @@ class Sheet:
         for j in range(n):
             append(self.groups[math.ceil(j*len(self.groups)/n):math.ceil((j+1)*len(self.groups)/n)])
         self.dims=[]
+        self.options=options or {}
+        self.plan=[]
+        self.rows=[]
+        self.datum={}
+        if self.marked and self.options.get("mode","classic")!="classic" and "features" in data:
+            from .detail import engineering
+            engineering(self,self.options)
         for i,page in enumerate(self.pages,1):
             page.finish(i,len(self.pages))
+            for j,dm in enumerate(page.dims,1):
+                dm.setdefault("id",f"P{i}N{j}")
+                dm.setdefault("fid",next((f["id"] for f in data.get("features",[]) if dm.get("group") and f.get("group")==dm["group"]),"F0001"))
             self.dims.extend(page.dims)
 
     def svg(self):
@@ -342,8 +352,12 @@ class Page:
         unit="" if nested else "mm"
         yield f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="420{unit}" height="297{unit}" font-family="Arial, Microsoft YaHei, sans-serif" stroke-linejoin="round" stroke-linecap="round">'
         yield '<rect width="420" height="297" fill="white"/>'
-        for kind,layer,v,g in self.objects:
+        targets={i:d for d in self.dims for i in range(d["start"],d["end"])}
+        for index,(kind,layer,v,g) in enumerate(self.objects):
             attr=f' data-id="{g}"' if g else ''
+            if index in targets:
+                dm=targets[index]
+                attr+=f' data-fid="{dm["fid"]}" data-dim="{dm["id"]}"'
             color=COLORS[layer]
             style=f'stroke="{color}" stroke-width="{WIDTH[layer]}" fill="none"'
             if layer in DASH:

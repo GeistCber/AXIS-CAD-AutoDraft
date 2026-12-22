@@ -27,6 +27,7 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Ax2,gp_Dir,gp_Pln,gp_Pnt,gp_Trsf
 
 from .features import identify
+from .recognition import extract
 
 # View basis vectors, X cross Y gives the outward viewing direction.
 FRAMES={
@@ -95,8 +96,10 @@ def read(path,axis,choices=None):
 def triangulate(faces,groups,path):
     face_id={f:h["id"] for h in groups for f in h["faces"]}
     pos=[]
+    ranges=[]
     idx=[]
     for fid,face in enumerate(faces):
+        ranges.append(len(pos))
         loc=TopLoc_Location()
         tri=BRep_Tool.Triangulation_s(face,loc)
         if not tri or tri.NbTriangles()==0:
@@ -120,7 +123,7 @@ def triangulate(faces,groups,path):
         np.asarray([len(pos),len(idx)],dtype="<u4").tofile(f)
         np.asarray(pos,dtype="<f4").tofile(f)
         np.asarray(idx,dtype="<u4").tofile(f)
-    return len(idx)
+    return len(idx),ranges+[len(pos)]
 
 
 def paths(segments):
@@ -150,7 +153,7 @@ def paths(segments):
 def exact(s,normal,span):
     algo=HLRBRep_Algo()
     algo.Add(s)
-    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(1,0,0))))
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if normal[0]==1 else (1,0,0))))))
     algo.Update()
     algo.Hide()
     out=HLRBRep_HLRToShape(algo)
@@ -171,7 +174,7 @@ def exact(s,normal,span):
 def project(s,normal):
     algo=HLRBRep_PolyAlgo()
     algo.Load(s)
-    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(1,0,0))))
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if normal[0]==1 else (1,0,0))))))
     algo.Update()
     out=HLRBRep_PolyHLRToShape()
     out.Update(algo)
@@ -211,6 +214,7 @@ def process(path,folder,axis="auto",progress=print):
     faces=[TopoDS.Face_s(f) for f in walk(shape,TopAbs_FACE)]
     progress("合并同轴面 · 核对分度")
     groups,off,partial=identify(faces)
+    topology,features=extract(faces,size.tolist(),groups)
     w,h,d=size
     central=[g for g in groups if g["count"]==1 and math.hypot(*g["pts"][0])<min(w,h)*.15]
     datum=max(central,key=lambda g:g["dia"])["pts"][0] if central else [0.,0.]
@@ -218,7 +222,7 @@ def process(path,folder,axis="auto",progress=print):
     BRepGProp.VolumeProperties_s(shape,props)
     progress("建立三维网格")
     BRepMesh_IncrementalMesh(shape,max(.002,max(size)*.00018),False,.11,True)
-    ntri=triangulate(faces,groups,folder/"part.bin")
+    ntri,ranges=triangulate(faces,groups,folder/"part.bin")
     progress("投影主视图 · 计算遮挡")
     use_exact=len(faces)<=1900
     def view(direction):
@@ -229,7 +233,7 @@ def process(path,folder,axis="auto",progress=print):
     sec=section(shape,datum[1],max(size))
     data=dict(size=size.round(6).tolist(),axis=axis,choices=choices,origin=origin.round(6).tolist(),faces=len(faces),
               volume=round(abs(props.Mass()),3),triangles=ntri,groups=groups,datum=datum,off=off,
-              partial=partial,top=top,front=front,section=sec,exact=use_exact)
+              topology=topology,features=features,ranges=ranges,side=view((1,0,0)),partial=partial,top=top,front=front,section=sec,exact=use_exact)
     (folder/"part.json").write_text(json.dumps(data,separators=(",",":")),encoding="utf-8")
     return data
 
