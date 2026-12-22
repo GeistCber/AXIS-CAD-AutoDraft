@@ -1,6 +1,35 @@
 # AXIS 轴线
 
-**适配软件　待定**　·　**方向　机械单零件自动出图与孔位复核**
+**V2.0.0 机械零件智能自动出图**　·　Windows x64　·　AutoCAD 2023　·　STEP 单实体
+
+从 STEP 自动生成供复核的多页工程图，关联 B-Rep 面、尺寸、检验项和可编辑 CAD 实体。首屏使用原创法兰 AX-160。复核图纸后再用于设计决策或制造。
+
+## 先跑一遍
+
+1. 源码首次安装运行 `Setup.cmd`。使用非默认 AutoCAD 路径时先设置环境变量 `AutoCADDir`，值为含有 acdbmgd.dll 的安装目录。已配好环境可直接双击 [Start.cmd](Start.cmd)。
+2. 在[工作台](http://127.0.0.1:18573/)选择「机械特征」，或用[工程实操](http://127.0.0.1:18573/?learn=2&sample=ax)走完流程。前端只访问本机。首次加载会计算实体投影。
+3. 在「出图」选择基准、图幅和定位策略，点「重新生成」。切到「尺寸」核实测量点，再去「质检」逐项复核。导出后用本项目 Release 插件执行 AXISIN、AXISLOCATE、AXISCHECK、AXISDWG。
+4. 在完整交付目录打开 [验证总览](验证总览.html) 查看网页、AutoCAD 初次导入和重开效果。也可双击 [五版本对比页](out/compare-product/index.html)，或打开[实操手册](实操手册.html)。工作台与离线对比页相互独立。仓库不含用户模型、历史素材或批量出图文件。
+
+|需要做的事|入口|
+|---|---|
+|安装、编译、操作、实机试验、常见问题|[操作与验收](docs/操作与验收.md)|
+|解决方案、默认启动项目|[Axis.sln](Axis.sln) 中的 Axis.Start，Debug 或 Release，x64|
+|查看测试数据与适用边界|[V2.0 报告](docs/测试报告/V2.0.md) · [基线](docs/测试报告/基线.md)|
+|比较版本与安全回退|[版本记录](CHANGELOG.md) · [回退指南](docs/版本回退指南.md) · [演示来源](docs/客户演示版本记录.md)|
+
+## 工程结构
+
+- `app` 包含启动器、本机服务、独立的 STEP 语义 PMI 读取进程和 WebGL 工作台。原有孔系操作与工程模式共用模型和导出入口。
+- `engine` 包含几何、拓扑、特征、复合结构、视图、尺寸、质量检查和输出。三维坐标以当前选向下的包围中心为原点。DXF 和 DWG 用毫米，角度值以度计。
+- `plugin` 是 AutoCAD 2023 .NET 插件。原生尺寸在导入时刷新，特征编号由扩展数据关联，修改 STEP 后需重新出图。
+- `tools` 包含原创件生成、独立真值、回归、对比页、Core Console 验证与单独编译的桌面试验插件。日常使用不需要加载试验插件。
+
+## 早期客户演示和教学说明
+
+<details><summary>仅供在原开发机回看 V1.0 的历史操作。以下路径和记录随历史工作区保留，独立交付包请使用上方入口。</summary>
+
+以下为 V1.0 系列留档。历史计数和旧图链接对应原批次，部分练习、演示及图纸仅保存在开发机。新版本导出默认有工程记录，DWG 需使用宿主命令生成。
 
 ## 自己动手练习
 
@@ -122,4 +151,6 @@ python tools/demo_render.py
 
 ## 本地使用范围
 
-模型说明中的 GPT6.3 为指定展示名称，实际子版本、推理强度未核实。此版本使用了本地项目记录流程，不作禁用 Skill 的试标合规声明。未向飞书、GitHub 或公开网站上传作品。参考了 [CAD Operations](https://github.com/XiaoGuai23/cad-operations-skill) 对图纸核验的公开介绍和 [AutoCAD Redraw](https://github.com/pengxiaoan/autocad-dwg-redraw-skill) 对输出复核的说明，未运行这两个 Skill。
+模型说明中的 GPT6.3 为指定展示名称，实际子版本、推理强度未核实。此版本使用了本地项目记录流程，不作禁用 Skill 的试标合规声明。历史演示素材只保留在本地。可分发源码、验证工具和说明已纳入 GitHub 私有仓库。参考了 [CAD Operations](https://github.com/XiaoGuai23/cad-operations-skill) 对图纸核验的公开介绍和 [AutoCAD Redraw](https://github.com/pengxiaoan/autocad-dwg-redraw-skill) 对输出复核的说明，未运行这两个 Skill。
+
+</details>

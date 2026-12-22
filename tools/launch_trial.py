@@ -1,0 +1,65 @@
+"""Launch an explicitly requested AutoCAD 2023 desktop trial with a private plug-in root."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import time
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def launch():
+    p=argparse.ArgumentParser()
+    p.add_argument("name")
+    p.add_argument("--only",nargs="+")
+    p.add_argument("--evidence-only",action="store_true",help="Do not retain extra DWG tabs after checking the saved copies")
+    p.add_argument("--source",default="desktop-product")
+    p.add_argument("--template",type=Path,default=Path.home()/"AppData/Local/Autodesk/AutoCAD 2023/R24.2/chs/Template/acadiso.dwt")
+    p.add_argument("--bin",type=Path,default=ROOT/"bin/Probe")
+    args=p.parse_args()
+    assert __debug__ and all(re.fullmatch("[a-zA-Z0-9-]+",v) for v in [args.name,args.source])
+    home=ROOT/"out"/args.name
+    assert not home.exists()
+    source=ROOT/"out"/args.source/"cases"
+    inputs=args.only or ["REF-slot","REF-box","REF-boss","REF-dense","BOX905","BOX907","FTC10-B","FTC10-B-Z","AX-160","gt","gt-small","REF-shaft"]
+    assert all(re.fullmatch("[a-zA-Z0-9-]+",v) and (source/v/"web.json").is_file() for v in inputs)
+    runtime=home/"bin/Release"
+    runtime.mkdir(exist_ok=False,parents=True)
+    for f in ("Axis.AutoCAD.dll","Axis.Probe.dll"):
+        shutil.copyfile(args.bin/f,runtime/f)
+    shutil.copyfile(args.template,home/"blank.dwt")
+    initial=home/"AXIS-live.dwg"
+    shutil.copyfile(args.template,initial)
+    log=[]
+    for code in inputs:
+        folder=source/code
+        info=json.loads((folder/"web.json").read_bytes())
+        assert hashlib.sha256((folder/"sheet.dxf").read_bytes()).hexdigest()==info["dxf"]
+        bundle=home/"out"/code
+        bundle.mkdir(exist_ok=False,parents=True)
+        shutil.copyfile(folder/"sheet.dxf",bundle/"sheet.dxf")
+        if not args.evidence_only and code in ("REF-shaft","gt","gt-small","AX-160","BOX905"):
+            (bundle/"keep").touch()
+        log.append(code+"\t"+str(info["dimensions"]))
+    (home/"cases.tsv").write_text("\n".join(log),encoding="ascii")
+    shutil.copyfile(source/inputs[0]/"sheet.dxf",home/"out/latest.dxf")
+    env=dict(os.environ,AXIS_PROBE=str(home),AXIS_DLL=(runtime/"Axis.AutoCAD.dll").as_posix(),
+             AXIS_TRIAL_DLL=(runtime/"Axis.Probe.dll").as_posix())
+    proc=subprocess.Popen([str(Path(os.environ["AutoCADDir"])/"acad.exe"),str(initial),
+                           "/nologo","/b",str(ROOT/"tools/live.scr")],cwd=home,env=env,
+                           stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    print("AutoCAD",proc.pid,home,flush=True)
+    for _ in range(35):
+        if (home/"live.tsv").exists():
+            break
+        if proc.poll() is not None:
+            raise SystemExit("Desktop exited during startup: "+str(proc.returncode))
+        time.sleep(1)
+
+
+if __name__=="__main__":
+    launch()

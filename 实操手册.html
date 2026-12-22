@@ -87,21 +87,32 @@ footer{border-top:1px solid #d6e1e9;margin-top:34px;padding-top:17px;font-size:1
 <div class="hero">
 <div><div class="eyebrow">机械单零件　/　实操手册</div>
 <h1>读懂一份 STEP<br><span>亲手生成 DWG</span></h1>
-<p class="lead">从径向壳体开始，逐个核对孔位、角距和截面。最后自己出一张孔板图，在 AutoCAD 2023 里验证它的 11 个尺寸。</p>
-<div class="actions"><a href="http://127.0.0.1:18573/?learn=1" target="_blank" rel="noopener">进入练习模式　↗</a><a href="交付/AXIS现场讲解提纲.html">先看 78 秒演示　▷</a></div></div>
-<a href="docs/prompt-journal/assets/learn-review.png" target="_blank" rel="noopener"><img src="docs/prompt-journal/assets/learn-review.png" alt="工作台左侧检查孔位，中间查看图纸，右侧按步骤动手"></a>
+<p class="lead">先用原创法兰查看特征和视图，再为腰形槽生成图纸。在 AutoCAD 2023 里选中原生尺寸，核对槽长 44 mm。</p>
+<div class="actions"><a href="http://127.0.0.1:18573/?learn=2&amp;sample=ax" target="_blank" rel="noopener">进入工程练习　↗</a><a href="验证总览.html">查看验证总览　↗</a></div></div>
+<a href="out/desktop-product/cases/REF-slot/dimension.png" target="_blank" rel="noopener"><img onerror="this.parentNode.hidden=true" src="out/desktop-product/cases/REF-slot/dimension.png" alt="腰形槽的工程尺寸定位与图纸高亮"></a>
 </div>
-<div class="tip"><b>第一次动手</b>　双击项目根目录的 <code>Start.cmd</code>，保持服务窗口开启。点「使用说明」里的实操练习链接，或打开 <code>http://127.0.0.1:18573/?learn=1</code>。「指位置」只会框出控件。窄屏可先收起面板。</div>
+<div class="tip"><b>第一次动手</b>　双击项目根目录的 <code>Start.cmd</code>，保持服务窗口开启。打开上方工程练习。拥有旧版外部样件时，可从「使用说明」进入经典练习。窄屏可先收起面板。</div>
+<section id="engineering">
+<div class="head"><h2>工程出图实操</h2><a href="http://127.0.0.1:18573/?learn=2&amp;sample=ax">跟随工作台练习 ↗</a></div>
+<p>下面的 20 步练习使用经典孔系模式，尺寸数量与新工作台的标准模式不同。新练习可从 AX-160 开始，再拖入 <code>.cache/originals/slot.step</code>。</p>
+<div class="qa">
+<div><b>01　看实体和视向</b><p>在机械特征树选择腰形槽，检查三维高亮和图纸位置。切到视图，核对主视方向和剖切位置，尝试局部剖。</p></div>
+<div><b>02　确认基准和工艺</b><p>在出图面板选基准面或边。切换定位方式、图幅和投影法。可读取 STEP 语义 PMI，按设计原文核对后手填要求。</p></div>
+<div><b>03　管理尺寸</b><p>搜索“腰形槽长”，将偏移改为 2。确认槽长 44、宽 12、深 8、端部半径 6 mm。隐藏槽长后在质检里点击问题，再还原。</p></div>
+<div><b>04　处理密集区域</b><p>切回 AX-160 查看孔位表和待排项，点击优先入图。重新生成后核查有没有新冲突。恢复自动布局会清除手动调整。</p></div>
+<div><b>05　导出与验证</b><p>导出后在空白毫米图上执行 AXISIN。用 AXISPAGE 翻页、AXISLOCATE 定位、Ctrl+1 查看原生属性。执行 AXISCHECK，再执行 AXISDWG，重开输出。</p></div>
+<div><b>06　对比与复盘</b><p>打开<a href="out/compare-product/index.html">五版对比页</a>，筛选 REF-slot 或 REF-shaft，左右切换图页并放大。客户和测试文件只保存在本机。</p></div>
+</div></section>
 <section id="structure">
 <div class="head"><h2>一份零件经过哪些模块</h2><a href="Axis.sln">Visual Studio 入口　Axis.sln ↗</a></div>
 <p>解决方案有两个 C# 项目。Axis.Start 负责启动，Axis.AutoCAD 负责与宿主交互。几何和制图在 Python 中完成，浏览器用 JavaScript 和 WebGL 显示。按下方顺序点文件名即可定位源码。</p>
 <div class="flow"><div><b>STEP / STP</b><span>单个实体输入</span></div><strong>→</strong><div><b>工作台</b><span>选择视向与孔组</span></div><strong>↔</strong><div><b>几何与制图</b><span>投影、标注、分页</span></div><strong>→</strong><div><b>DXF</b><span>毫米模型空间</span></div><strong>→</strong><div><b>AutoCAD</b><span>编辑、复核、DWG</span></div></div>
 <div id="ax-structure"></div>
-<div class="shelf"><a href="samples/">samples　内置样件</a><a href="练习样件/">练习样件</a><a href="out/">out　出图目录</a><a href="tools/">tools　验证与录制</a><a href="docs/">docs　说明与证据</a><a href="交付/">交付　视频与工程包</a><a href="README.md">README　安装与编译</a></div>
+<div class="shelf"><a href="samples/">samples　内置样件</a><a href="练习样件/">练习样件</a><a href="out/">out　出图目录</a><a href="tools/">tools　验证与录制</a><a href="docs/">docs　说明与证据</a><a href="验证总览.html">验证总览　实机与图纸</a><a href="README.md">README　安装与编译</a></div>
 </section>
 <section id="course">
 <div class="head"><h2>五个阶段，20 步实操</h2><div class="shelf"><button id="ax-expand">全部展开</button><button id="ax-fold">收起步骤</button><button id="ax-print">打印手册</button></div></div>
-<p>建议顺序练习。单独跳到某一步时，请先选该步指定的样件。练习面板只保存当前浏览器的自查进度，不保存工作台的模型状态。下次打开需重新选件。</p>
+<p>经典模式需要原来两份 gt 和 FTC09-B、FTC08-T，仅在保存了这些样件的原工作区完整可用。独立交付包可直接使用上方工程出图练习。单独跳到某一步时，请先选该步指定的样件。练习面板只保存当前浏览器的自查进度，不保存工作台的模型状态。下次打开需重新选件。</p>
 <div class="tip"><b>从第 10 步开始会真实导出。</b> 每次导出都写入新的子目录，并把 <code>out/latest.dxf</code> 更新为本次结果。第 15 步导出孔板后，先完成 AutoCAD 练习再导出别的零件。请在新的毫米空图中练习，保留正在工作的原图。</div>
 <div id="ax-course"></div>
 <div class="paper-notes">
@@ -115,22 +126,22 @@ footer{border-top:1px solid #d6e1e9;margin-top:34px;padding-top:17px;font-size:1
 </div>
 </section>
 <section id="cad">
-<div class="head"><h2>AutoCAD 2023 命令速查</h2><a href="交付/AXIS客户演示/样例图纸/FTC09-B.pdf">对照孔板审阅图 ↗</a></div>
+<div class="head"><h2>AutoCAD 2023 命令速查</h2><a href="out/public-step-r3/cases/FTC09-B/sheet.pdf">对照孔板审阅图 ↗</a></div>
 <p>在模型空间输入命令并回车。若提示未知命令，用 NETLOAD 加载本项目 bin&#92;Release&#92;Axis.AutoCAD.dll，已经加载就不用重复操作。DWG 和当前编辑图要分清来源。</p>
 <div id="ax-codes"></div>
 </section>
 <section id="faq">
-<div class="head"><h2>结果不同，先看这里</h2><a href="out/public-step-r2/index.html">打开其他案例的前后对照 ↗</a></div>
+<div class="head"><h2>结果不同，先看这里</h2><a href="out/compare-product/index.html">打开其他案例的前后对照 ↗</a></div>
 <div class="qa">
 <div><b>工作台连接失败</b><p>重新运行 Start.cmd，再点练习入口。迁移到新电脑时按 README 初始化环境。三维窗口空白时先检查浏览器能否使用 WebGL 2。</p></div>
-<div><b>练习文件选不到</b><p>用「复制路径」后把完整路径粘贴到文件选择框的文件名栏。练习样件目录另有 TEN、FTC09-B 和 FTC08-T 三个文件，前两份用于出图，最后一份是网格反例。</p></div>
+<div><b>练习文件选不到</b><p>用「复制路径」后把完整路径粘贴到文件选择框的文件名栏。新版附 TEN 和原创件。经典练习的两个 gt、FTC09-B 和 FTC08-T 属于开发机的独立素材，未随新版打包。</p></div>
 <div><b>标注是零或图号不对</b><p>确认已恢复自动标注，核对孔组、视向和最近一次导出目录。更改设置后需重新导出。先在空图执行 AXISIN，看 F2 命令历史的 ready 数值。</p></div>
 <div><b>为何尺寸数比孔组数多</b><p>尺寸中还有外形、分度圆等项目。孔位、孔段、孔组是三种计数。台阶孔可以只有一个中心，却有几段不同直径的圆柱面。</p></div>
 <div><b>AXISCHECK 读出来多了一倍</b><p>检查是否插入过两张图，或者在已经有 AX_DIM 尺寸的图里复核。单份校验用新建空图，第二次插入时可按 Esc 取消。</p></div>
 <div><b>手动改图后另存结果没变</b><p>AXISDWG 基于最近的 DXF。需要保留当前编辑内容，使用 SAVEAS 另存新文件。毫米模型空间按 1∶1 绘制，A3 标题栏比例用于读图。</p></div>
 </div>
 </section>
-<footer>练习使用本机样件、原创分页板及 <a href="out/public-step-20261222/实测说明.md">NIST 测试文件</a>。图纸供审阅，不能仅凭本次自查确定制造公差和工艺要求。</footer>
+<footer>实测任务和检查范围见<a href="docs/测试报告/V2.0.md">工程验收报告</a>。图纸供审阅，不能仅凭本次自查确定制造公差和工艺要求。</footer>
 </main>
 <script src="app/web/practice.js"></script>
 </body></html>

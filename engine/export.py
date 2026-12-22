@@ -115,6 +115,7 @@ def dxf(sheet,path):
             "dimzin":8,"dimtxt":2.6,"dimasz":2,"dimexe":1.5,"dimexo":.9,"dimgap":.6,
             "dimtad":1,"dimtxsty":"AX_CN","dimtih":0,"dimtoh":1,"dimdsep":46})
     doc.appids.add("AXIS")
+    doc.appids.add("AXIS_CELL")
     m=doc.modelspace()
     span=420+432*(len(sheet.pages)-1)
     for idx,page in enumerate(sheet.pages):
@@ -132,7 +133,8 @@ def dxf_page(sheet,doc,m,Align,offset,style):
     s=sheet.scale
     def pos(p):
         return ((offset+p[0])/s,(297-p[1])/s)
-    def primitive(space,item):
+    cells={idx:(r,c) for idx,r,c in getattr(sheet,"cells",[])}
+    def primitive(space,item,index=None):
         kind,layer,v,g=item
         attr={"layer":"AX_"+layer}
         if kind=="path":
@@ -151,7 +153,10 @@ def dxf_page(sheet,doc,m,Align,offset,style):
         elif kind=="text":
             x,y,val,h,align,angle,strong=v
             a={"start":Align.MIDDLE_LEFT,"end":Align.MIDDLE_RIGHT,"middle":Align.MIDDLE_CENTER}[align]
-            space.add_text(val,height=h*.74/s,rotation=-angle,dxfattribs={**attr,"style":"AX_CN"}).set_placement(pos((x,y)),align=a)
+            label=space.add_text(val,height=h*.74/s,rotation=-angle,dxfattribs={**attr,"style":"AX_CN"}).set_placement(pos((x,y)),align=a)
+            if index in cells:
+                r,c=cells[index]
+                label.set_xdata("AXIS_CELL",[(1070,offset//432+1),(1070,r),(1070,c),(1040,1/s)])
 
     native={dm["start"]:dm for dm in sheet.dims}
     i=0
@@ -163,7 +168,7 @@ def dxf_page(sheet,doc,m,Align,offset,style):
                 if add_hatch(m,sheet.objects[i+1][2],pos,s):
                     i+=1
                     continue
-            primitive(m,sheet.objects[i])
+            primitive(m,sheet.objects[i],i)
             i+=1
             continue
         dm=native[i]
@@ -213,9 +218,9 @@ def dxf_page(sheet,doc,m,Align,offset,style):
 def export(sheet,folder):
     folder=Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
-    if sheet.options and sheet.marked:
+    if sheet.quality and sheet.marked:
         import json
-        payload=dict(overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
+        payload=dict(relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
                      hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
                      native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
         (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")

@@ -229,6 +229,86 @@ namespace Axis.Host
             return d is OrdinateDimension ? Math.Abs(value) : value;
         }
 
+        [CommandMethod("AXISTABLE")]
+        public void BuildTables()
+        {
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            var db=doc.Database;
+            using(var tx=db.TransactionManager.StartTransaction())
+            {
+                var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForWrite);
+                var data=new List<(DBText text, int page, int row, int col, double scale)>();
+                foreach(ObjectId id in model)
+                {
+                    if (!(tx.GetObject(id,OpenMode.ForRead) is DBText cell) || !cell.Layer.StartsWith("AX_")) continue;
+                    using(var info=cell.GetXDataForApplication("AXIS_CELL"))
+                    {
+                        var parts=info?.AsArray();
+                        if(parts==null || parts.Length!=5) continue;
+                        data.Add((cell,Convert.ToInt32(parts[1].Value),Convert.ToInt32(parts[2].Value),
+                                  Convert.ToInt32(parts[3].Value),Convert.ToDouble(parts[4].Value)));
+                    }
+                }
+                int tables=0,rows=0;
+                foreach(var cells in data.GroupBy(c=>c.page))
+                {
+                    int count=cells.Max(c=>c.row)+1;
+                    if(count<2 || count>23 || cells.Count()!=count*9 || cells.Select(c=>(c.row,c.col)).Distinct().Count()!=count*9 ||
+                       cells.Any(c=>c.row<0 || c.col<0 || c.col>8 || c.scale<=0)) continue;
+                    var head=cells.Single(c=>c.row==0 && c.col==0);
+                    double s=head.scale;
+                    var table=new Table { TableStyle=db.Tablestyle,Layer="AX_DIM" };
+                    table.SetSize(count,9);
+                    table.UnmergeCells(CellRange.Create(table,0,0,0,8));
+                    table.Position=head.text.AlignmentPoint+new Vector3d(-5*s,4.5*s,0);
+                    table.SetRowHeight(9*s);
+                    table.SetColumnWidth(42*s);
+                    foreach(var src in cells)
+                    {
+                        var dest=table.Cells[src.row,src.col];
+                        dest.Alignment=CellAlignment.MiddleCenter;
+                        dest.TextHeight=2.65*s;
+                        dest.TextString=src.text.TextString;
+                    }
+                    table.GenerateLayout();
+                    model.AppendEntity(table);
+                    tx.AddNewlyCreatedDBObject(table,true);
+                    foreach(var src in cells)
+                    {
+                        if(table.Cells[src.row,src.col].TextString!=src.text.TextString)
+                            throw new InvalidDataException("孔表内容不一致，取消转换。");
+                        src.text.UpgradeOpen();
+                        src.text.Erase();
+                    }
+                    rows+=count-1;
+                    tables++;
+                }
+                tx.Commit();
+                doc.Editor.WriteMessage($"\nAXIS_TABLE tables={tables} rows={rows}\n");
+            }
+        }
+
+        [CommandMethod("AXISPAGE")]
+        public void ZoomPage()
+        {
+            var doc=Application.DocumentManager.MdiActiveDocument;
+            var db=doc.Database;
+            using(var tx=db.TransactionManager.StartOpenCloseTransaction())
+            {
+                var space=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);
+                var frames=space.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<Polyline>()
+                    .Where(p=>p.Layer=="AX_FRAME" && p.NumberOfVertices>=5).Select(p=>p.GeometricExtents)
+                    .OrderBy(ex=>ex.MinPoint.X).ToList();
+                if(frames.Count==0) {doc.Editor.WriteMessage("\n未找到图框。");return;}
+                var opt=new PromptIntegerOptions($"\n图纸页码 1-{frames.Count} <1>: ")
+                    {AllowNone=true,LowerLimit=1,UpperLimit=frames.Count,DefaultValue=1,UseDefaultValue=true};
+                var pick=doc.Editor.GetInteger(opt);
+                if(pick.Status!=PromptStatus.OK && pick.Status!=PromptStatus.None) return;
+                FitSheet(doc.Editor,frames[pick.Status==PromptStatus.None?0:pick.Value-1]);
+                doc.Editor.UpdateScreen();
+            }
+        }
+
         [CommandMethod("AXISLOCATE", CommandFlags.Modal | CommandFlags.Redraw)]
         public void Locate()
         {

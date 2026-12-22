@@ -63,7 +63,7 @@ def evaluate(task,args):
         h=hashlib.sha256(path.read_bytes()).hexdigest()
         assert not sha or sha==h,"输入摘要与 R3 不一致"
         row["sha256"]=h
-        tmp=CACHE/(DIGEST+h[:16]+axis)
+        tmp=(CACHE/args.version if args.fresh else CACHE)/(DIGEST+h[:16]+axis)
         report=tmp/"part.json"
         row["cache"]=report.exists() and not args.fresh
         if not row["cache"]:
@@ -96,7 +96,8 @@ def evaluate(task,args):
         assert (dst/"sheet.pdf").read_bytes().startswith(b"%PDF")
         assert (dst/"sheet.svg").stat().st_size>500
         checks=compare(name,data,s,vals)
-        row.update(state="exported",dimensions=len(dims),entities=len(m),leaders=sum(d.dimtype==3 for d in dims),
+        row.update(tableRows=len(s.rows),views=s.views,projectionFallback=data.get("fallback",[]),
+                   state="exported",dimensions=len(dims),entities=len(m),leaders=sum(d.dimtype==3 for d in dims),
                    pages=len(s.pages),values=vals,checks=checks,nativeKinds=dict(Counter(d["kind"] for d in s.dims)),
                    quality=getattr(s,"quality",{}).get("summary",{}),deferred=len(s.deferred),
                    sections=len(data.get("cuts",[]))+int(bool(data["section"])))

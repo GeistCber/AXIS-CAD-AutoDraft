@@ -1,0 +1,7 @@
+(command "_.NETLOAD" (getenv "AXIS_DLL"))
+(command "_.NETLOAD" (getenv "AXIS_TRIAL_DLL"))
+AXISIN
+AXISCHECK
+AXISPAGE
+1
+AXISRUNTEST
