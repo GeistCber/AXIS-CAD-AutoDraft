@@ -89,9 +89,20 @@ footer{border-top:1px solid #d6e1e9;margin-top:34px;padding-top:17px;font-size:1
 <h1>读懂一份 STEP<br><span>亲手生成 DWG</span></h1>
 <p class="lead">从径向壳体开始，逐个核对孔位、角距和截面。最后自己出一张孔板图，在 AutoCAD 2023 里验证它的 11 个尺寸。</p>
 <div class="actions"><a href="http://127.0.0.1:18573/?learn=1" target="_blank" rel="noopener">进入练习模式　↗</a><a href="交付/AXIS现场讲解提纲.html">先看 78 秒演示　▷</a></div></div>
-<a href="docs/prompt-journal/assets/learn-review.png" target="_blank" rel="noopener"><img src="docs/prompt-journal/assets/learn-review.png" alt="工作台左侧检查孔位，中间查看图纸，右侧按步骤动手"></a>
+<a href="docs/prompt-journal/assets/learn-review.png" target="_blank" rel="noopener"><img onerror="this.parentNode.hidden=true" src="docs/prompt-journal/assets/learn-review.png" alt="工作台左侧检查孔位，中间查看图纸，右侧按步骤动手"></a>
 </div>
 <div class="tip"><b>第一次动手</b>　双击项目根目录的 <code>Start.cmd</code>，保持服务窗口开启。点「使用说明」里的实操练习链接，或打开 <code>http://127.0.0.1:18573/?learn=1</code>。「指位置」只会框出控件。窄屏可先收起面板。</div>
+<section id="engineering">
+<div class="head"><h2>工程出图实操</h2><a href="http://127.0.0.1:18573/?learn=2&amp;sample=ax">跟随工作台练习 ↗</a></div>
+<p>下面的 20 步练习使用经典孔系模式，尺寸数量与新工作台的标准模式不同。新练习可从 AX-160 开始，再拖入 <code>.cache/originals/slot.step</code>。</p>
+<div class="qa">
+<div><b>01　看实体和视向</b><p>在机械特征树选择腰形槽，检查三维高亮和图纸位置。切到视图，核对主视方向和剖切位置，尝试局部剖。</p></div>
+<div><b>02　确认基准和工艺</b><p>在出图面板选基准面或边。切换定位方式、图幅和投影法。可读取 STEP 语义 PMI，按设计原文核对后手填要求。</p></div>
+<div><b>03　管理尺寸</b><p>搜索“腰形槽长”，将偏移改为 2。确认槽长 44、宽 12、深 8、端部半径 6 mm。隐藏槽长后在质检里点击问题，再还原。</p></div>
+<div><b>04　处理密集区域</b><p>切回 AX-160 查看孔位表和待排项，点击优先入图。重新生成后核查有没有新冲突。恢复自动布局会清除手动调整。</p></div>
+<div><b>05　导出与验证</b><p>导出后在空白毫米图上执行 AXISIN。用 AXISPAGE 翻页、AXISLOCATE 定位、Ctrl+1 查看原生属性。执行 AXISCHECK，再执行 AXISDWG，重开输出。</p></div>
+<div><b>06　对比与复盘</b><p>打开<a href="out/compare/index.html">五版对比页</a>，筛选 REF-slot 或 REF-shaft，左右切换图页并放大。客户和测试文件只保存在本机。</p></div>
+</div></section>
 <section id="structure">
 <div class="head"><h2>一份零件经过哪些模块</h2><a href="Axis.sln">Visual Studio 入口　Axis.sln ↗</a></div>
 <p>解决方案有两个 C# 项目。Axis.Start 负责启动，Axis.AutoCAD 负责与宿主交互。几何和制图在 Python 中完成，浏览器用 JavaScript 和 WebGL 显示。按下方顺序点文件名即可定位源码。</p>
