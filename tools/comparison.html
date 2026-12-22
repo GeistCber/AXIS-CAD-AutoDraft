@@ -35,7 +35,7 @@ combo('type',list.map(type),'所有类型')
 combo('scope',versions,'所有版本')
 combo('issue',list.flatMap(k=>Object.values(all[k]).flatMap(r=>r.issues)),'所有问题')
 function filter(){
- let old=$('case').value||'REF-slot',q=$('search').value.toLowerCase()
+ let old=$('case').value||new URLSearchParams(location.search).get('part')||'REF-slot',q=$('search').value.toLowerCase()
  const matches=list.filter(k=>(k+' '+Object.values(all[k]).map(x=>x.source).join(' ')).toLowerCase().includes(q)&&
   (!$('type').value||type(k)===$('type').value)&&Object.values(all[k]).some(r=>(!$('scope').value||r.version===$('scope').value)&&(!$('issue').value||r.issues.includes($('issue').value))))
  $('case').replaceChildren(...matches.map(k=>option(k,k)))

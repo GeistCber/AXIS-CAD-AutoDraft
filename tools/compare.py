@@ -65,8 +65,8 @@ def collect(path,version):
 
 def run():
     parser=argparse.ArgumentParser()
-    parser.add_argument("--version",default="v2.0-final")
-    parser.add_argument("--name",default="compare")
+    parser.add_argument("--version",default="v2.0-product")
+    parser.add_argument("--name",default="compare-product")
     args=parser.parse_args()
     assert all(re.fullmatch("[a-z0-9.-]+",k) for k in (args.name,args.version))
     dirs={**DIRECTORIES,"2.0":[args.version]}

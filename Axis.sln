@@ -90,6 +90,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Guide", "Guide", "{8B822433
   docs\操作与验收.md = docs\操作与验收.md
   docs\测试报告\V2.0.md = docs\测试报告\V2.0.md
   实操手册.html = 实操手册.html
+  验证总览.html = 验证总览.html
   Start.cmd = Start.cmd
   Setup.cmd = Setup.cmd
  EndProjectSection

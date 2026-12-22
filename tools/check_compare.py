@@ -47,5 +47,5 @@ def test(folder):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("folder",type=Path,default=Path("out/compare"),nargs="?")
+    parser.add_argument("folder",type=Path,default=Path("out/compare-product"),nargs="?")
     test(parser.parse_args().folder)

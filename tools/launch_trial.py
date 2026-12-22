@@ -17,7 +17,7 @@ def launch():
     p.add_argument("name")
     p.add_argument("--only",nargs="+")
     p.add_argument("--evidence-only",action="store_true",help="Do not retain extra DWG tabs after checking the saved copies")
-    p.add_argument("--source",default="desktop-v20-final")
+    p.add_argument("--source",default="desktop-product")
     p.add_argument("--template",type=Path,default=Path.home()/"AppData/Local/Autodesk/AutoCAD 2023/R24.2/chs/Template/acadiso.dwt")
     p.add_argument("--bin",type=Path,default=ROOT/"bin/Probe")
     args=p.parse_args()

@@ -61,12 +61,19 @@ def desktop(web,live,cases):
         info=read(OUT/web/"cases"/key/"web.json")
         folder=root/"out"/key
         assert int(n)==info["dimensions"]
+        raw=read(cases/key/"engineering.json")
+        web_data=read(OUT/web/"cases"/key/"engineering.json")
+        assert raw["native"]==web_data["native"] and raw["quality"]["summary"]==info["quality"],key
         assert info["dxf"]==sha(folder/"sheet.dxf")==sha(OUT/web/"cases"/key/"sheet.dxf")
         assert info["sha256"]==read(cases/key/"test.json")["sha256"]
         assert (folder/"sheet.dwg").read_bytes()[:6]==b"AC1032"
         if phase=="reopen":
-            assert Path(doc) in (folder/"sheet.dwg",folder/("AXIS-"+key+".dwg"))
-            assert sha(Path(doc))==sha(folder/"sheet.dwg")
+            # Original absolute log paths must never redirect an offline check
+            # to another installation. Resolve the logged drawing in this copy.
+            original=Path(doc)
+            assert original.name in ("sheet.dwg","AXIS-"+key+".dwg")
+            assert original.parent.parts[-4:]==folder.parts[-4:]
+            assert sha(folder/original.name)==sha(folder/"sheet.dwg")
         for name in (phase+"-detail","immediate" if phase=="import" else "opened"):
             with Image.open(folder/(name+".png")) as im:
                 assert im.width>600 and im.getbbox() and len(im.getcolors(65536) or [])>=2
@@ -150,7 +157,7 @@ def batch(cases):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("--version",default="v2.0-final")
+    p.add_argument("--version",default="v2.0-product")
     p.add_argument("--desktop",nargs=2,action="append",metavar=("WEB","LIVE"))
     p.add_argument("--desktop-only",action="store_true")
     args=p.parse_args()
