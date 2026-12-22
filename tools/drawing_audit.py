@@ -26,9 +26,10 @@ def paper(folder):
                             if overlap>.30*min(rect.get_area(),v.get_area()):crowd.append([i,tx,u])
                         spans.append((tx,rect))
         return folder.name,dict(pages=len(doc),spans=words,outside=clips,pairs=crowd,angles=angles)
-def native(folder):
-    import ezdxf
-    doc=ezdxf.readfile(folder/"sheet.dxf")
+def native(folder,doc=None):
+    if doc is None:
+        import ezdxf
+        doc=ezdxf.readfile(folder/"sheet.dxf")
     e=read(folder/"engineering.json")
     wanted={d["id"]:d for d in e["native"]}
     kinds=Counter();ang=[];errors=[]
@@ -52,7 +53,7 @@ def native(folder):
     return folder.name,dict(n=sum(kinds.values()),kinds=dict(kinds),errors=errors,absent=list(wanted),
                         assoc=len(doc.objects.query("DIMASSOC")),angles=ang)
 if __name__=="__main__":
-    base=Path('out/public-step-v3.full')
+    base=Path('out/public-step-v3.'+(sys.argv[2] if len(sys.argv)>2 else "full"))
     files=sorted(p.parent for p in (base/"cases").glob("*/sheet.pdf"))
     rows={}
     for i,folder in enumerate(files):

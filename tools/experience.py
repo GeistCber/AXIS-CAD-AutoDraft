@@ -71,7 +71,7 @@ def movie(p):
     snap(p,"01","AXIS  轴线     /     从 STEP 到可编辑图纸",3.2)
     p.locator('#import').hover()
     with p.expect_response("**/api/preview",timeout=295000) as req:
-        p.locator("#file").set_input_files(root/"samples/AX-160.step")
+        p.locator("#file").set_input_files(rows["REF-flange"])
         p.locator("#busy").wait_for(state="visible",timeout=8000)
         p.screenshot(path=dest/"02.png")
         trace.append(dict(file="02",caption="导入原创法兰，自动解析实体",duration=1.8))
@@ -90,15 +90,16 @@ def movie(p):
     snap(p,"03","旋转实体，核对特征与图纸",3.4)
     tab(p,"classic")
     p.locator("#plan").click()
-    snap(p,"04","俯视孔系，查看分布圆和孔位",3.6)
+    snap(p,"04","俯视定位，六孔均布在 Ø120 分度圆上",3.6)
     p.locator("#locate").click()
-    snap(p,"05","放大孔组，核对孔径与引线",3.4)
+    snap(p,"05","放大孔组，核对 6 × Ø8 与引线",3.4)
     p.locator("#fit").click()
     p.locator("#orbit").click()
     angle=next(d for d in m['plan'] if "等分" in d['label'])
     pick(p,angle["id"])
     p.locator('#plus').click()
-    snap(p,"06","选择等分角，联动高亮来源面",3.8)
+    assert abs(angle["value"]-60)<.05
+    snap(p,"06","点选 60° 等分角，联动查看来源面",3.8)
     tab(p,'classic')
     counter=rows["REF-counter"]
     m=upload(p,counter)
@@ -133,7 +134,7 @@ def movie(p):
     snap(p,"15","导出工程审阅稿，保留可追溯记录",4.1)
     p.locator('#modal #close').click()
     pick(p,uid)
-    snap(p,"16","核对尺寸编号，转到 AutoCAD 2023",3.2)
+    snap(p,"16","沿用本次 DXF，转到 AutoCAD 2023",3.2)
     path=Path(receipt['folder'])
     receipt['target']=uid
     (dest/'export.json').write_text(json.dumps(receipt,ensure_ascii=False),encoding='utf8')

@@ -86,6 +86,10 @@ def evaluate(task,args):
         m=doc.modelspace()
         dims=list(m.query("DIMENSION"))
         assert len(dims)==len(s.dims) and len(dims)>=3
+        if args.version.startswith("eng-"):
+            from tools.drawing_audit import native
+            _,audit=native(dst,doc)
+            (dst/"dxf-audit.json").write_text(json.dumps(audit,ensure_ascii=False),encoding="utf8")
         vals=[]
         for ent,d in zip(dims,s.dims):
             assert ent.get_geometry_block() is not None

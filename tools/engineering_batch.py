@@ -1,5 +1,5 @@
 """Read-only manifest inputs, isolated work directories and independent drawing checks."""
-import sys,json,os,hashlib,subprocess,time
+import sys,json,os,hashlib,subprocess,time,gc
 from pathlib import Path
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor,as_completed
@@ -34,14 +34,21 @@ def run(source,label,limit=3,scope="pilot"):
     assert len(set(t[0] for t in tasks))==len(tasks)
     (base/"manifest.json").write_text(json.dumps(tasks,default=str),encoding="utf8")
     def worker(task):
+        if limit==1:
+            # Free cyclic DXF block references before OCCT starts the next file.
+            gc.collect()
+            if sys.platform=="win32":
+                import ctypes
+                while True:
+                    state=(ctypes.c_uint64*8)()
+                    state[0]=64
+                    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(state) or state[4]>2100*1024**2:break
+                    time.sleep(3)
         r=R.evaluate(task,args)
         dst=base/"cases"/task[0]
         if (dst/"engineering.json").exists():
             e=json.loads((dst/"engineering.json").read_bytes())
-            from engine.admission import receipt
-            h=task[-1]
             if r["state"]=="exported":
-                from engine.sheet import Sheet
                 # The original in-memory set was exported and measured by regress.evaluate.
                 r["decision"]=json.loads((dst/"decision.json").read_bytes())["status"]
             r["semantic"]=check(task[0].removeprefix("repeat-"),e)

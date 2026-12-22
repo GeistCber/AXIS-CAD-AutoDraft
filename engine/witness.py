@@ -72,6 +72,9 @@ def axial_evidence(f,parts,fs):
 def check_candidate(d,f,parts,issues):
     """Check definition points in the model frame, not the plotted numbers."""
     from .schedule import identity
+    if not all(k in d for k in ("fid","label","axis","kind","a","b")):
+        issues.append("图面尺寸已失去模型定义点或候选记录")
+        return
     if identity(d)!=d["id"]:
         issues.append("尺寸编号与几何定义不一致")
     a,b,k=d["a"],d["b"],d["axis"]

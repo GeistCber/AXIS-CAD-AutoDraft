@@ -37,15 +37,8 @@ def launch():
     for f in ("Axis.AutoCAD.dll","Axis.Probe.dll"):
         shutil.copyfile((ROOT/"bin/Release" if f=="Axis.AutoCAD.dll" else args.bin)/f,runtime/f)
     shutil.copyfile(args.template,home/"blank.dwt")
-    initial=home/("AXIS-"+args.name+".dwg" if args.comparison else "AXIS-live.dwg")
-    if args.recording:
-        # A blank millimetre database avoids dependencies on local template
-        # shape fonts while the probe runs on the configured ISO template.
-        import ezdxf
-        initial=home/("AXIS-"+args.name+".dxf")
-        ezdxf.new("R2018",units=4).saveas(initial)
-    else:
-        shutil.copyfile(args.template,initial)
+    initial=home/("AXIS-"+args.name+".dwg")
+    shutil.copyfile(args.template,initial)
     log=[]
     for code in inputs:
         folder=source/code
