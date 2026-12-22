@@ -137,6 +137,20 @@ def candidates(data,groups,origin,method="mixed"):
                 span(f,name+"投影",a,low[a],face["hi"][a],q,view=f["view"],prefix="C" if standard else "")
                 if not standard:
                     angle(f,name+"角",q,f["view"],p["angle"],0 if p["sense"]>0 else -p["angle"])
-        elif name=="台阶":
+        elif f.get("prism"):
+            i,j=p["long"],p["short"]
+            for axis,role in ((i,"长"),(j,"厚" if name=="加强筋" else "宽")):
+                span(f,name+role,axis,p["lo"][axis],p["hi"][axis],o,view=f["view"],category="定形")
+            span(f,name+("高" if p["sign"]<0 and name=="矩形凸台" else "深"),k,o[k],o[k]+p["sign"]*p["depth"])
+            if p["radius"]:
+                circular(f,"端部半径",moved(o,i,p["hi"][i]-p["radius"]),p["radius"],0 if i==a else math.pi/2,True)
+            for axis in (i,j):
+                span(f,name+"中心"+"XYZ"[axis],axis,origin[axis],o[axis],o,view=f["view"],category="定位")
+        elif name=="环形槽":
+            span(f,"环形槽宽",a,o[a]+p["ri"],o[a]+p["ro"],o,view=f["view"])
+            span(f,"环形槽深",k,o[k],o[k]+p["sign"]*p["depth"],moved(o,a,o[a]+p["ri"]))
+        elif name=="薄壁":
+            span(f,"薄壁厚",p["direction"],p["start"],p["end"],o,view=f["view"])
+        elif name=="台阶" and not f.get("overlap"):
             span(f,"台阶 "+"XYZ"[k],k,p["lo"],p["hi"])
     return results,tables

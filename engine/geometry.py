@@ -28,6 +28,7 @@ from OCP.gp import gp_Ax2,gp_Dir,gp_Pln,gp_Pnt,gp_Trsf
 
 from .features import identify
 from .recognition import extract
+from .views import score,extra_planes
 
 # View basis vectors, X cross Y gives the outward viewing direction.
 FRAMES={
@@ -87,7 +88,7 @@ def read(path,axis,choices=None):
         candidates.append(dict(axis=key,positions=len(points),segments=sum(g["count"] for g in groups),
                                groups=len(groups),thickness=round(float(dims[2]),6)))
     # One counterbore can have several depths at a single XY position.
-    best=max(candidates,key=lambda c:(c["positions"],c["segments"],-c["thickness"]))
+    best=score(candidates,(TopoDS.Face_s(f) for f in walk(solid,TopAbs_FACE)),size)
     if choices is not None:
         choices.extend(candidates)
     return oriented(best["axis"] if axis=="auto" else axis)
@@ -153,7 +154,7 @@ def paths(segments):
 def exact(s,normal,span):
     algo=HLRBRep_Algo()
     algo.Add(s)
-    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if normal[0]==1 else (1,0,0))))))
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if abs(normal[0])==1 else (1,0,0))))))
     algo.Update()
     algo.Hide()
     out=HLRBRep_HLRToShape(algo)
@@ -174,7 +175,7 @@ def exact(s,normal,span):
 def project(s,normal):
     algo=HLRBRep_PolyAlgo()
     algo.Load(s)
-    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if normal[0]==1 else (1,0,0))))))
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(),gp_Dir(*normal),gp_Dir(*((0,1,0) if abs(normal[0])==1 else (1,0,0))))))
     algo.Update()
     out=HLRBRep_PolyHLRToShape()
     out.Update(algo)
@@ -190,8 +191,8 @@ def project(s,normal):
     return dict(v=paths(visible),h=paths(hidden-visible))
 
 
-def section(s,y,span):
-    cut=BRepAlgoAPI_Section(s,gp_Pln(gp_Pnt(0,y,0),gp_Dir(0,1,0)))
+def section(s,y,span,k=1):
+    cut=BRepAlgoAPI_Section(s,gp_Pln(gp_Pnt(0,y,0),gp_Dir(0,1,0)) if k==1 else gp_Pln(gp_Pnt(y,0,0),gp_Dir(1,0,0)))
     if not cut.IsDone():
         return []
     curves=[]
@@ -201,7 +202,7 @@ def section(s,y,span):
         if not gen.IsDone():
             return []
         points=[gen.Value(i) for i in range(1,gen.NbPoints()+1)]
-        curves.append([(round(p.X(),5),round(p.Z(),5)) for p in points])
+        curves.append([(round(p.X() if k==1 else p.Y(),5),round(p.Z(),5)) for p in points])
     return curves
 
 
@@ -231,8 +232,23 @@ def process(path,folder,axis="auto",progress=print):
     progress("投影侧视图 · 生成剖面")
     front=view((0,-1,0))
     sec=section(shape,datum[1],max(size))
+    cuts=extra_planes(features,datum[1],size)
+    for cut in cuts:
+        cut["lines"]=section(shape,cut["offset"],max(size),cut["axis"])
+    extra={"iso":project(shape,(1,-1,1))}
+    extra["iso"]["h"]=[]
+    # Only compute opposite hidden-line sets when requested by different facing features.
+    dirs={"left":(-1,0,0),"rear":(0,1,0),"bottom":(0,0,-1)}
+    for key,normal in dirs.items():
+        if any(f["type"]=="plane" and tuple(f["normal"])==normal and
+               abs(f["center"][f["axis"]])<size[f["axis"]]/2-.001 for f in topology["faces"] if f["axis"] is not None):
+            extra[key]=project(shape,normal)
+    slope=next((topology["faces"][f["faces"][0]] for f in features if f["type"]=="斜面"),None)
+    if slope is not None:
+        extra["aux"]=project(shape,tuple(slope["normal"]))
     data=dict(size=size.round(6).tolist(),axis=axis,choices=choices,origin=origin.round(6).tolist(),faces=len(faces),
               volume=round(abs(props.Mass()),3),triangles=ntri,groups=groups,datum=datum,off=off,
+              partType=choices[0]["family"],cuts=cuts,extraViews=extra,
               topology=topology,features=features,ranges=ranges,side=view((1,0,0)),partial=partial,top=top,front=front,section=sec,exact=use_exact)
     (folder/"part.json").write_text(json.dumps(data,separators=(",",":")),encoding="utf-8")
     return data

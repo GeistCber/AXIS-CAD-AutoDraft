@@ -1,4 +1,5 @@
 import {Model} from './model.js'
+import {engineering} from './engineering.js'
 const $=id=>document.getElementById(id)
 const icons={
   plus:'M12 5v14M5 12h14',minus:'M5 12h14',down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6',
@@ -121,6 +122,8 @@ function render({meta:m,svg,extra=[]}){
   $('export').disabled=false
   position()
   select(active)
+  engineering(meta,params.engineering,{page:i=>{showPage(i);fit()},mesh:ids=>model?.highlight(ids),
+    apply:diff=>change({engineering:{...params.engineering,...diff}})})
 }
 function showPage(index){
   $('page').value=String(index)
@@ -139,7 +142,7 @@ function select(id){
   if(page>=0&&page!==+$('page').value){showPage(page);if(!tracking)fit()}
   $('locate').hidden=page<0
   if(page<0&&tracking)fit()
-  if(model){model.active=id;model.request()}
+  if(model){model.highlight([]);model.active=id;model.request()}
   let h=meta.groups.find(h=>h.id===id)
   if(!h){
     $('info').textContent='当前视向下未识别到闭合内圆柱，可在图纸设置中更换方向。'
@@ -411,7 +414,8 @@ $('export').disabled=true
 request('info').then(r=>{
   samples=r.samples
   list()
-  return load(samples.find(s=>s.id==='large')||samples[0])
+  const start=new URLSearchParams(location.search).get('sample')||'large'
+  return load(samples.find(s=>s.id===start)||samples[0])
 }).catch(e=>{busy();notice(e.message)})
 
 // Use the ordinary workbench in both modes. The optional guide only observes its controls.

@@ -137,4 +137,6 @@ def extract(faces,size,groups):
                     seen.add((low,high))
                     emit("台阶",[p["id"],i,wall],fs[wall]["center"],k,
                          dict(lo=low,hi=high,height=rnd(high-low)))
+    from .structure import structures
+    structures(topo,size,result,emit)
     return topo,result
