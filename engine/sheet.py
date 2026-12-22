@@ -344,7 +344,9 @@ class Page:
         contour=[(a,b) for kind,layer,lines,_ in self.objects if kind=="path" and layer=="LINE"
                  for line in lines for a,b in pairwise(line) if min(a[0],b[0])<68 or
                  (max(a[0],b[0])>184 and min(a[0],b[0])<222)]
-        routes=route_leaders(jobs,cut_y,fixed,contour)
+        from .quality import text_box
+        occupied=[text_box(v) for k,_,v,_ in self.objects if k=="text"]
+        routes=route_leaders(jobs,cut_y,fixed,contour,occupied)
         if routes is None:
             raise LayoutFull
         for route,(_,_,label,pitch),(h,dia,pre) in zip(routes,jobs,labels):

@@ -40,6 +40,13 @@ jobs={}
 workers=concurrent.futures.ThreadPoolExecutor(max_workers=1)
 lock=threading.Lock()
 export_lock=threading.Lock()
+cancels={}
+current={"ticket":None,"key":None,"revision":None}
+
+def invalidate(key):
+    with lock:
+        current.update(ticket=uuid.uuid4().hex,key=key,revision=None)
+        return current["ticket"]
 
 
 def worker(path,key,axis):
@@ -48,18 +55,18 @@ def worker(path,key,axis):
         jobs[key]={"message":msg,**kwargs}
     stage("读取 STEP 文件")
     try:
-        result=subprocess.run([sys.executable,"-m","engine.geometry",str(path),str(folder),axis],
-                cwd=ROOT,capture_output=True,timeout=210,env={**os.environ,"PYTHONUTF8":"1"},
-                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        from engine.supervisor import compute
+        result=compute(path,folder,axis,ROOT,cancels[key])
         if result.returncode:
             err=result.stderr.decode("utf8","replace").strip().splitlines()
             detail=err[-1][12:] if err and err[-1].startswith("ValueError: ") else "解析失败，请使用完整的单实体 STEP 文件"
             stage(detail,error=True)
             return
-        (folder/"ready").touch()
+        if cancels[key].is_set():raise TimeoutError("已取消模型分析")
+        (folder/"ready").write_text(hashlib.sha256((folder/"part.json").read_bytes()).hexdigest(),encoding="ascii")
         stage("投影完成",ready=True)
-    except subprocess.TimeoutExpired:
-        stage("运算超过 210 秒，请简化零件后重试",error=True)
+    except TimeoutError as err:
+        stage(str(err),error=True)
     except Exception:
         traceback.print_exc()
         stage("无法启动几何内核，请检查运行环境",error=True)
@@ -90,6 +97,7 @@ def prepare(source,axis):
             jobs[key]={"ready":True}
         elif key not in jobs or jobs[key].get("error"):
             jobs[key]={"message":"等待几何内核"}
+            cancels[key]=threading.Event()
             workers.submit(worker,path,key,axis)
     return key
 
@@ -102,7 +110,14 @@ def ready(key):
 
 def sheet_for(query):
     folder=ready(query["key"])
-    data=json.loads((folder/"part.json").read_bytes())
+    content=(folder/"part.json").read_bytes()
+    if hashlib.sha256(content).hexdigest()!=(folder/"ready").read_text(encoding="ascii"):
+        raise ValueError("解析文件发生变化，需要重新导入")
+    data=json.loads(content)
+    if query.get("source"):
+        src=source_path(query["source"])
+        if data["sourceHash"]!=hashlib.sha256(src.read_bytes()).hexdigest():
+            raise ValueError("STEP 与预览不一致，请重新导入")
     ids=query.get("ids")
     if ids is not None and (not isinstance(ids,list) or len(ids)>len(data["groups"]) or
                             not all(type(i)==int and 1<=i<=len(data["groups"]) for i in ids)):
@@ -115,18 +130,73 @@ def sheet_for(query):
     return sheet
 
 
-def save(sheet):
+from engine.admission import assess,receipt
+
+def review_state(sheet):
+    decision=assess(sheet)
+    unique={}
+    for x in decision["blocks"]:
+        unique[(x["code"],x.get("fid"),x.get("id"),x["message"])]=x
+    # One action restores both the depth constraint and its hidden control.
+    # Preserve the full independent checks for inspection and DXF receipts.
+    decision["checks"]=list(unique.values())
+    hidden={d["fid"]:d for d in sheet.suppressed if d["label"] in ("盲孔深","沉孔深")}
+    for key,r in list(unique.items()):
+        d=hidden.get(r.get("fid"))
+        if r["code"]=="depth" and d and any(x["code"]=="hiddenControl" and x.get("id")==d["id"] for x in unique.values()):
+            del unique[key]
+    decision["blocks"]=list(unique.values())
+    for key in decision["domains"]:
+        decision["domains"][key]=sum(x["domain"]==key for x in unique.values())
+    return decision
+
+def revision(sheet,key):
+    state=[key,ENGINE_ID.hex(),sheet.data["sourceHash"],sheet.options,sheet.marked,sheet.hidden,
+           sheet.centers,sheet.title,sheet.code,[g["id"] for g in sheet.groups],
+           [(d["id"],d["value"]) for d in sheet.dims]]
+    return hashlib.sha256(json.dumps(state,sort_keys=True,ensure_ascii=True,allow_nan=False).encode()).hexdigest()
+
+class Rejected(ValueError):
+    def __init__(self,message,details=None):
+        self.details=details or {}
+        super().__init__(message)
+
+def save(sheet,q):
+    key=q["key"]
     stamp=datetime.now().strftime("%Y%m%d-%H%M%S")
     token=sheet.code+"_"+stamp+"_"+uuid.uuid4().hex[:5]
-    dest=OUT/token
+    rev=revision(sheet,key)
+    expected=dict(ticket=q.get("ticket"),key=key,revision=rev)
+    def fresh():
+        if q.get("revision")!=rev or not expected["ticket"] or current!=expected:
+            raise Rejected("预览已过期或配置已改变，请重新复核",dict(code="stale",**assess(sheet)))
     with export_lock:
+        with lock:fresh()
+        verdict=review_state(sheet)
+        if verdict["blocks"]:raise Rejected("存在阻断项，请先处理质检问题",verdict)
         temp=OUT/("."+token)
+        dest=OUT/token
         export(sheet,temp)
-        temp.rename(dest)
+        verdict=receipt(sheet,temp,rev)
+        if verdict["blocks"]:raise Rejected("回读检查未通过",verdict)
+        # A content-addressed receipt must exist before publishing the DXF.
+        # Only replace the existing file after the final revision check.
         swap=OUT/("."+token+".dxf")
-        shutil.copyfile(dest/"sheet.dxf",swap)
-        os.replace(swap,OUT/"latest.dxf")
-    return {"token":token,"folder":str(dest),"dims":len(sheet.dims),"pages":len(sheet.pages),"paper":sheet.paper,"engineering":bool(sheet.quality)}
+        shutil.copyfile(temp/"sheet.dxf",swap)
+        with lock:
+            fresh()
+            if hashlib.sha256(swap.read_bytes()).hexdigest()!=verdict["sha256"]:
+                raise Rejected("输出文件校验失败")
+            for folder in (temp,OUT):
+                approved=folder/"approved"
+                approved.mkdir(exist_ok=True)
+                tmp=approved/("."+token)
+                shutil.copyfile(temp/"sheet.ok",tmp)
+                os.replace(tmp,approved/(verdict["sha256"]+".ok"))
+            temp.rename(dest)
+            os.replace(swap,OUT/"latest.dxf")
+    return dict(token=token,folder=str(dest),dims=len(sheet.dims),pages=len(sheet.pages),paper=sheet.paper,
+                engineering=bool(sheet.quality),decision=verdict)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -162,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/mesh/"):
             folder=ready(path.split("/")[-1])
             return self.send((folder/"part.bin").read_bytes(),"application/octet-stream")
-        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv|engineering\.json)",path)
+        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv|engineering\.json|decision\.json)",path)
         if m:
             folder,name=m.groups()
             return self.send((OUT/folder/name).read_bytes(),"application/octet-stream",folder+"."+name.split(".")[1])
@@ -202,20 +272,31 @@ class Handler(BaseHTTPRequestHandler):
             except subprocess.TimeoutExpired:
                 raise ValueError("语义 PMI 读取超时，请人工核对")
         if path=="/api/prepare":
-            return self.send({"key":prepare(q["source"],q["axis"])})
+            key=prepare(q["source"],q["axis"])
+            invalidate(key)
+            return self.send({"key":key})
+        if path=="/api/cancel":
+            if q.get("key") in cancels:cancels[q["key"]].set()
+            invalidate(None)
+            return self.send(dict(cancelled=True))
         if path=="/api/preview":
+            ticket=invalidate(q["key"])
             sheet=sheet_for(q)
+            rev=revision(sheet,q["key"])
+            with lock:
+                if current["ticket"]==ticket:current["revision"]=rev
             meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology","cuts","extraViews")}
             from app.view_review import recommend_paper
             meta.update(recommendedSheet=recommend_paper(sheet.data),relationships=sheet.relations,overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
                         factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
                         cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
                         covered=sheet.covered,tabulated=sheet.tabulated,deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
+            meta.update(ticket=ticket,revision=rev,decision=review_state(sheet))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})
         if path=="/api/export":
-            return self.send(save(sheet_for(q)))
+            return self.send(save(sheet_for(q),q))
         raise ValueError("无此操作")
 
     def dispatch(self,func):
@@ -224,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
             func(urlsplit(self.path).path)
         except (ConnectionAbortedError,BrokenPipeError,ConnectionResetError):
             pass
+        except Rejected as err:
+            self.send({"error":str(err),"decision":err.details},status=409)
         except (KeyError,TypeError,ValueError,FileNotFoundError) as err:
             self.send({"error":str(err) if isinstance(err,ValueError) else "参数无效或文件不存在"},status=400)
         except Exception:

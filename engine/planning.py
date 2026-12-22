@@ -167,7 +167,11 @@ def candidates(data,groups,origin,method="mixed"):
                     span(f,"锥段长度",k,p["lo"],p["hi"],o,view=v)
                     apex=moved(o,k,p["lo"]-p["r0"]*p["length"]/(p["r1"]-p["r0"]))
                     base=(90 if k>a else 0)+(180 if p["r1"]<p["r0"] else 0)
+                    prior=len(results)
                     angle(f,"锥面夹角",apex,v,p["angle"],base-p["angle"]/2)
+                    if len(results)>prior:
+                        results[-1]["generators"]=sorted((math.hypot(apex[k]-p["lo"],p["r0"]),
+                                                         math.hypot(apex[k]-p["hi"],p["r1"])))
             else:
                 face=data["topology"]["faces"][f["faces"][0]]
                 low=face["lo"]

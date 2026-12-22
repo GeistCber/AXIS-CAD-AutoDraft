@@ -15,7 +15,7 @@ def assess(book):
     if not book.marked or not quality:
         stop("noAudit","当前模式未进行工程检查，请切换标准标注",group="content")
     for r in quality.get("issues",[]):
-        if r["level"]=="error" or (r["level"]=="missing" and r["code"] in ("overall","hole","depth","prism")):
+        if r["level"]=="error" or (r["level"]=="missing" and r["code"] in ("overall","hole","depth","prism","location","slot")):
             problems.append(dict(r,domain="geometry" if r["level"]=="error" else "content"))
         elif r["level"]=="conflict" and r["code"] in ("outside","border","title","text","textOverlap"):
             problems.append(dict(r,domain="layout"))
@@ -42,12 +42,54 @@ def assess(book):
     for f in data["features"]:
         if f.get("profile") and not any(f["id"] in d["refs"] for d in book.plan+book.tabulated):
             stop("profileAbsent",f["type"]+" 未提供尺寸证据",fid=f["id"],group="content")
+    # Reconstruct minimum shape controls from the recognised solids, even
+    # when a candidate (or an entire family of candidates) was lost.
+    for feature,problem in shape_gaps(book):
+        stop("shapeGap",problem,fid=feature,group="content")
     if getattr(book,"ignored",[]):stop("staleEdit","存在失效的人工选择，请复核或清除",group="content")
     counts=quality.get("summary",{})
     return dict(status="blocked" if problems else "review",blocks=problems,manufacturingCoverage=None,
                 domains={key:sum(p["domain"]==key for p in problems) for key in ("geometry","content","layout")},
                 pending=counts.get("verificationNeeded",0),layoutWarnings=counts.get("conflicts",0),
                 format="待导出回读",model=data.get("sourceHash"))
+
+SHAPE={
+    "矩形通槽":{"通槽长":"length","通槽宽":"width"},
+    "长圆通槽":{"长圆槽长":"length","长圆槽宽":"width"},
+    "圆角通窗":{"通窗长":"length","通窗宽":"width"},
+    "双扁通孔":{"母圆直径":"length","对边":"width"},
+    "圆底槽":{"底槽长":"length","底槽宽":"width","底槽深":"h","槽底半径":"radius"},
+    "轴上长圆槽":{"轴槽长":"length","轴槽宽":"width","轴槽深":"h"},
+    "局部壁厚":{"法向壁厚":"distance"},
+    "斜盲孔":{"斜孔直径":"dia","斜孔深":"length"},
+    "斜孔段":{"斜孔直径":"dia","斜孔轴向跨度":"length"},
+    "等分球窝":{"球窝直径":"dia","球心分布圆":"pcd","球窝等分":"pitch"}
+}
+def shape_gaps(book):
+    if not book.marked:return
+    graph={f["id"]:f for f in book.data["features"] if f.get("profile")}
+    visible={d["id"] for d in book.dims}
+    printed={(member,d["label"]):d for d in book.plan if d["id"] in visible
+             and not d.get("hidden") for member in d["refs"]}
+    hidden={(d["fid"],d["label"]) for d in getattr(book,"suppressed",[])}
+    table={(d["fid"],d["label"]):d for d in book.tabulated if d.get("typical") is False}
+    for fid,f in graph.items():
+        params=f["params"]
+        required=dict(SHAPE.get(f["type"],{}))
+        if params.get("through") and .0005<params.get("angle",0)<179.999 and abs(params["angle"]-90)>.0005:
+            required["槽方向"]="angle"
+        for label,key in required.items():
+            if (fid,label) in hidden:continue  # handled as hiddenControl
+            row=printed.get((fid,label))
+            if not row:
+                # A tabulated repeat must point at a drawn, equal specimen.
+                # This proves a typical size only, never an individual location.
+                entry=table.get((fid,label),{})
+                example=entry.get("example")
+                if graph.get(example,{}).get("type")==f["type"]:
+                    row=printed.get((example,label))
+            if not row or key not in params or abs(row["value"]-abs(params[key]))>(.05 if row.get("kind")=="angle" else .01):
+                yield fid,"缺少对应实体的图面控制量 · "+label
 
 def validate(book,folder):
     import ezdxf

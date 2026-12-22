@@ -16,6 +16,9 @@ def launch():
     p=argparse.ArgumentParser()
     p.add_argument("name")
     p.add_argument("--only",nargs="+")
+    p.add_argument("--previous",type=Path,help="Folder containing the two preserved comparison DWGs")
+    p.add_argument("--recording",type=Path,help="Use this exact web export for the last case and try an edit in a scratch copy")
+    p.add_argument("--pick",action="append",default=[],help="case:dimension for the desktop close-up")
     p.add_argument("--evidence-only",action="store_true",help="Do not retain extra DWG tabs after checking the saved copies")
     p.add_argument("--source",default="desktop-product")
     p.add_argument("--comparison",action="store_true",help="Use staged layout comparisons and frame both sheets")
@@ -32,18 +35,50 @@ def launch():
     runtime=home/"bin/Release"
     runtime.mkdir(exist_ok=False,parents=True)
     for f in ("Axis.AutoCAD.dll","Axis.Probe.dll"):
-        shutil.copyfile(args.bin/f,runtime/f)
+        shutil.copyfile((ROOT/"bin/Release" if f=="Axis.AutoCAD.dll" else args.bin)/f,runtime/f)
     shutil.copyfile(args.template,home/"blank.dwt")
     initial=home/("AXIS-"+args.name+".dwg" if args.comparison else "AXIS-live.dwg")
-    shutil.copyfile(args.template,initial)
+    if args.recording:
+        # A blank millimetre database avoids dependencies on local template
+        # shape fonts while the probe runs on the configured ISO template.
+        import ezdxf
+        initial=home/("AXIS-"+args.name+".dxf")
+        ezdxf.new("R2018",units=4).saveas(initial)
+    else:
+        shutil.copyfile(args.template,initial)
     log=[]
     for code in inputs:
         folder=source/code
         info=json.loads((folder/meta).read_bytes())
+        evidence=folder/"engineering.json"
+        if args.recording and code==inputs[-1]:
+            folder=args.recording
+            rec=json.loads((folder/"export.json").read_bytes())
+            assert rec["decision"]["model"]==info["sha256"] and rec["dims"]==info["dimensions"]
+            info["dxf"]=rec["decision"]["sha256"]
         assert hashlib.sha256((folder/"sheet.dxf").read_bytes()).hexdigest()==info["dxf"]
         bundle=home/"out"/code
         bundle.mkdir(exist_ok=False,parents=True)
         shutil.copyfile(folder/"sheet.dxf",bundle/"sheet.dxf")
+        approval=folder/"sheet.ok"
+        if not approval.exists():raise ValueError("缺少导出准入记录 "+code)
+        for sub in (bundle,bundle.parent):
+            (sub/"approved").mkdir(exist_ok=True)
+            shutil.copyfile(approval,sub/"approved"/(info["dxf"]+".ok"))
+        if args.previous and code in ("gt","gt-small"):
+            shutil.copyfile(args.previous/code/("AXIS-"+code+".dwg"),bundle/("P0-"+code+".dwg"))
+        if not args.comparison and evidence.exists():
+            native=json.loads(evidence.read_bytes())["native"]
+            links={d["id"]:d["fid"] for d in native}
+            assert len(links)==info["dimensions"]
+            (bundle/"links.tsv").write_text("".join(f"{k}\t{v}\n" for k,v in links.items()),encoding="ascii")
+            key=dict(p.split(":",1) for p in args.pick).get(code)
+            if key:
+                assert key in links
+                (bundle/"target.txt").write_text(key,encoding="ascii")
+            if args.recording and code==inputs[-1]:
+                (bundle/"experiment").touch()
+                (bundle/"keep").touch()
         if args.comparison:
             if info.get("target"):
                 assert info["target"] in info["links"]
@@ -60,7 +95,7 @@ def launch():
     env=dict(os.environ,AXIS_PROBE=str(home),AXIS_DLL=(runtime/"Axis.AutoCAD.dll").as_posix(),
              AXIS_TRIAL_DLL=(runtime/"Axis.Probe.dll").as_posix())
     startup=None
-    if args.comparison:
+    if args.comparison or args.recording:
         startup=subprocess.STARTUPINFO()
         startup.dwFlags|=subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow=3  # SW_SHOWMAXIMIZED for a two-frame desktop review

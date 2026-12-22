@@ -149,6 +149,12 @@ export class Model {
     this.count=t*3
     gl.bindBuffer(gl.ARRAY_BUFFER,this.vertices)
     this.sourceMesh=new Float32Array(data,8,v*7)
+    let radius=0
+    for(let i=0;i<this.sourceMesh.length;i+=7){
+      const x=this.sourceMesh[i],y=this.sourceMesh[i+1],z=this.sourceMesh[i+2]
+      radius=Math.max(radius,x*x+y*y+z*z)
+    }
+    this.orbitDiameter=2*Math.sqrt(radius)
     this.special=false
     gl.bufferData(gl.ARRAY_BUFFER,this.sourceMesh,gl.DYNAMIC_DRAW)
     for(const [key,size,off] of [['pos',3,0],['nor',3,12],['group',1,24]]){
@@ -197,7 +203,7 @@ export class Model {
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT)
     const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b)
     const ex=[ca,sa,0],ey=[-sa*sb,ca*sb,cb],ez=[sa*cb,-ca*cb,sb]
-    const r=Math.min(w*.81,h*(.91+.10*cb))/extent*this.zoom
+    const r=Math.min(w*.81,h*.81)/Math.max(extent,this.orbitDiameter)*this.zoom
     gl.uniformMatrix3fv(uni.basis,false,[ex[0],ey[0],ez[0],ex[1],ey[1],ez[1],ex[2],ey[2],ez[2]])
     gl.uniform3f(uni.scale,2*r/w,2*r/h,-.95/extent)
     gl.uniform1f(uni.selected,this.active||0)

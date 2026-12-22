@@ -1,3 +1,4 @@
+import {installReview} from './review.js'
 const el=id=>document.getElementById(id)
 const panel=el('engPanel')
 const nav=el('engNav')
@@ -32,6 +33,7 @@ function focus(fid,id,issue){
     const ring=document.createElementNS('http://www.w3.org/2000/svg','circle')
     for(const [k,v] of Object.entries({cx:at[0],cy:at[1],r:7,fill:'#ff8f1d22',stroke:'#ed801f','stroke-width':.65}))ring.setAttribute(k,v)
     paper.querySelector('svg')?.append(ring)
+    if(issue&&issue.level)env.locate(at)
   }
   panel.querySelectorAll('[data-feature]').forEach(b=>b.classList.toggle('current',id?b.dataset.dim===id:b.dataset.feature===fid))
   const box=el('featureFocus')
@@ -111,7 +113,7 @@ function refresh(){
 
 export function engineering(m,options,callbacks){
   env=callbacks
-  if(doc?.axis!==m.axis || doc?.origin?.join()!==m.origin?.join()){
+  if(doc?.sourceHash!==m.sourceHash||doc?.axis!==m.axis || doc?.origin?.join()!==m.origin?.join()){
     selectedDim=null
     featureId=null
     category=''
@@ -119,10 +121,11 @@ export function engineering(m,options,callbacks){
   }
   doc=m
   opts=options
+  if(m.decision?.blocks?.length&&opts.mode!=='classic')tab='qa'
   nav.hidden=opts.mode==='classic'
   if(nav.hidden)return
   const score=doc.quality?.summary
-  const alerts=(score?.errors||0)+(score?.conflicts||0)+(score?.missing||0)
+  const alerts=doc.decision?.blocks?.length||0
   nav.querySelector('[data-tab=qa]').textContent=alerts?'质检 '+alerts:'质检'
   nav.onclick=e=>{
     const key=e.target.closest('button')?.dataset.tab
@@ -231,7 +234,7 @@ function dimensions(){
       '<p>'+esc(f?.type)+(d.a?' · '+d.a.map(num).join(', ')+' → '+d.b.map(num).join(', '):'')+'</p>'+evidenceView(d)+
       '<div class="items">'+choice('dimView','',d.views.map(k=>[k,viewName[k]]),d.view)+
       '<label>偏移 <input id="dimMove" type="number" min="-90" max="90" step="0.5" value="'+(op.offset||0)+'"></label>'+
-      '<label><input type="checkbox" id="dimHide" '+(d.hidden?'checked':'')+'>隐藏</label></div>'+
+      '<label><input type="checkbox" id="controlLock" '+(op.lock?'checked':'')+'>锁定</label><label><input type="checkbox" id="dimHide" '+(d.hidden?'checked':'')+'>隐藏</label></div>'+
       '<div class="items">'+action('dimApply',d.waiting||d.tabulated||d.covered?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
     el('dimEditor').querySelectorAll('button[data-face]').forEach(b=>b.onclick=()=>env.mesh([Number(b.dataset.face)]))
     if(el('showWitness'))el('showWitness').onclick=()=>env.mesh(d.witness.faces)
@@ -250,10 +253,12 @@ function dimensions(){
     if(locate)focus(d.fid,d.id,d.page?d:null)
     el('dimApply').onclick=()=>{
       if(!el('dimMove').reportValidity())return
-      const adj={hide:el('dimHide').checked,offset:Number(el('dimMove').value),view:el('dimView').value}
+      if(op.lock&&el('controlLock').checked)return
+      const adj={lock:el('controlLock').checked,hide:el('dimHide').checked,offset:Number(el('dimMove').value),view:el('dimView').value}
       env.apply({edits:{...opts.edits,[d.id]:adj}})
     }
     el('dimUndo').onclick=()=>{
+      if(op.lock&&el('controlLock').checked)return
       const edits={...opts.edits}
       delete edits[d.id]
       env.apply({edits})
@@ -278,19 +283,30 @@ function quality(){
   const names={native:'附加原生',covered:'孔表已载',measured:'表列测量',pending:'尚未入图',hidden:'手动隐藏'}
   const counts=Object.entries(q.disposition||{}).map(([channel,v])=>
     '<tr><th scope="row">'+names[channel]+'</th>'+['required','verify','reference','hidden'].map(r=>'<td>'+(v[r]||0)+'</td>').join('')+'</tr>').join('')
-  panel.innerHTML='<div class="metric">'+esc(s.result)+'<span>候选入图 '+s.candidateDrawn+' / '+s.candidateTotal+
+  panel.innerHTML='<div id="priority"></div><div class="tools reviewOps"><select aria-label="筛选问题" id="severity"><option value="">全部问题</option><option value="blocked">仅阻断</option><option value="open">待复核</option><option value="checked">已看</option></select><button id="markRead">已看</button><button id="recheck">重检</button><button id="reportReview">导出报告</button></div>'+
+    '<details><summary>修改记录</summary><p id="history"></p><button class="action" id="reverse">撤销上次调整</button></details>'+
+    '<details><summary>统计与证据</summary><div class="metric">'+esc(s.result)+'<span>候选入图 '+s.candidateDrawn+' / '+s.candidateTotal+
     (s.coverage==null?'':'　'+s.coverage+'%')+'</span></div><div class="measures">'+items.map(([name,n])=>'<div><strong>'+n+'</strong>'+name+'</div>').join('')+
     '</div><p>'+esc(q.basis)+'</p>'+
     (counts?'<details><summary>附加候选逐项核算<span>'+s.candidateTotal+'</span></summary>'+
       '<table style="width:100%;text-align:center;font-size:12px"><thead><tr><th>去向</th><th>必要</th><th>待核</th><th>参考</th><th>隐藏</th></tr></thead><tbody>'+counts+'</tbody></table>'+
       '<p>合并前 '+(q.ledger.raw??'未知')+'，合并 '+q.ledger.merged+'。总图隐藏 '+s.hiddenNative+' 项另计。缺项按问题记录，可能涉及同一特征。</p></details>':'')+
-    '<div id="issueEdit"></div><div id="checkList"></div>'
+    '</details><div id="issueEdit"></div><div id="checkList"></div>'
+  installReview({m:doc,env,opts,el,esc,panel,focus,edit:item=>{
+    filter=category=''
+    tab=item.id?'dims':'tree'
+    featureId=item.fid
+    selectedDim=item.id
+    refresh()
+    focus(item.fid,item.id,item)
+    panel.scrollTop=0
+  }})
   const groups={error:'数值或关联异常',conflict:'排版冲突',missing:'必要尺寸缺项',pending:'待核与参考候选',review:'结构待核实',hidden:'手动隐藏',chain:'参考尺寸链',duplicate:'重复标注'}
   for(const [group,name] of Object.entries(groups)){
     const list=q.issues.filter(e=>e.level===group)
     if(!list.length)continue
     const section=document.createElement('details')
-    section.open=!el('checkList').childElementCount
+    section.open=false
     section.innerHTML='<summary>'+name+'<span>'+list.length+'</span></summary>'+list.map(e=>
        '<button data-feature="'+esc(e.fid)+'" data-dim="'+esc(e.id)+'"><code>'+esc(e.fid)+'</code>'+esc(e.message)+
        '<em>'+(e.page?'P'+e.page:'几何')+'</em></button>').join('')

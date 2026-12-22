@@ -126,7 +126,7 @@ def schedule(book):
         book.pages.append(page)
         page.text(37,16,"/   尺寸复核    ·    按必要性排序",3.55)
         page.text(15,31,"橙色  待排或待核      蓝色  结构测量      灰色  辅助测量      /      mm、°      × 为关联特征数",3.35,"INK",bold=True)
-        page.text(405,31,f"孔表已载 {len(book.covered)} 项    ·    表列 {sum(len(g) for (_,p,_,_),g in groups.items() if not p)} 项    ·    待排或待核 {sum(len(g) for (_,p,_,_),g in groups.items() if p)} 项",3.35,"CUT","end",bold=True)
+        page.text(379,31,f"孔表已载 {len(book.covered)} 项    ·    表列 {sum(len(g) for (_,p,_,_),g in groups.items() if not p)} 项    ·    待排或待核 {sum(len(g) for (_,p,_,_),g in groups.items() if p)} 项",3.35,"CUT","end",bold=True)
         for j in range(3):
             block=rows[start+j*29:start+(j+1)*29]
             if not block:

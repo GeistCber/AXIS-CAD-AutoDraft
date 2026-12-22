@@ -30,6 +30,18 @@ function notice(message){
   clearTimeout(timer)
   timer=setTimeout(()=>$('toast').hidden=true,4800)
 }
+let activeJob=null,previous=null,changes=[]
+$('gate').onclick=()=>$('engNav').querySelector('[data-tab=qa]').click()
+$('abortJob').onclick=async()=>{
+  const key=activeJob
+  ++version
+  busy()
+  $('abortJob').hidden=true
+  $('gate').textContent='已取消'
+  $('export').disabled=true
+  if(key)await request('cancel',{key}).catch(report)
+  notice('分析已取消，请重新选择零件')
+}
 function busy(message,sub=''){
   $('busy').hidden=!message
   $('progress').textContent=message||''
@@ -50,8 +62,13 @@ function report(err){
 }
 async function load(sample,axis='auto'){
   const token=++version
+  $('export').disabled=true
+  $('gate').textContent='分析中'
   busy('正在分析 '+sample.file,'计算实体投影和截面，复杂零件首次载入需要一些时间')
   const {key}=await request('prepare',{source:sample.id,axis})
+  if(token!==version)return
+  activeJob=key
+  $('abortJob').hidden=false
   for(;;){
     if(token!==version)return
     const job=await request('job/'+key)
@@ -59,13 +76,16 @@ async function load(sample,axis='auto'){
     if(job.ready)break
     await sleep(350)
   }
+  $('abortJob').hidden=true
+  if(token!==version)return
   busy('正在生成工程图','关联孔段与尺寸')
-  const q={key,axis,title:sample.title,code:sample.code,engineering:{mode:new URLSearchParams(location.search).get('learn')==='1'||new URLSearchParams(location.search).get('mode')==='classic'?'classic':'standard'},marked:true,centers:true,hidden:false}
+  const q={source:sample.id,key,axis,title:sample.title,code:sample.code,engineering:{mode:new URLSearchParams(location.search).get('learn')==='1'||new URLSearchParams(location.search).get('mode')==='classic'?'classic':'standard'},marked:true,centers:true,hidden:false}
   const [preview,bin]=await Promise.all([request('preview',q),fetch('/api/mesh/'+key).then(r=>r.arrayBuffer())])
   if(token!==version)return
   if(review)endReview()
   source=sample
   $('samples').value=source.id
+  changes=[]
   params=q
   active=preview.meta.groups[0]?.id||0
   model?.load(bin,preview.meta)
@@ -80,12 +100,14 @@ async function change(diff){
   if(!params)return
   const token=++version
   const q={...params,...diff}
+  const last=params.engineering
   const previousReview=review
   $('export').disabled=true
   $('status').textContent='正在更新图纸'
   try{
     const result=await request('preview',q)
     if(token!==version)return
+    if(diff.engineering)changes.push({before:last,after:q.engineering,time:new Date().toLocaleTimeString()})
     params=q
     render(result)
     if(previousReview&&previousReview.h.id===active&&q.marked&&q.ids.includes(active)){
@@ -98,6 +120,15 @@ async function change(diff){
 }
 function render({meta:m,svg,extra=[]}){
   meta=m
+  params.ticket=m.ticket
+  params.revision=m.revision
+  const b=m.decision.blocks.length
+  $('gate').textContent=b?'阻断 '+b:'审阅稿 · 质检'
+  $('gate').classList.toggle('blocked',b>0)
+  $('export').classList.toggle('blocked',b>0)
+  $('export').setAttribute('aria-disabled',String(!!b))
+  $('export').title=b?'请先处理阻断项':'导出审阅稿'
+  $('export').innerHTML=icon(b?'warn':'download')+(b?'处理阻断':'导出图纸')
   params.ids??=meta.groups.map(h=>h.id)
   pages=[svg,...extra]
   $('page').replaceChildren(...pages.map((_,i)=>new Option((i+1)+' / '+pages.length,i)))
@@ -123,7 +154,15 @@ function render({meta:m,svg,extra=[]}){
   $('export').disabled=false
   position()
   select(active)
-  engineering(meta,params.engineering,{source:source.id,
+  engineering(meta,params.engineering,{source:source.id,history:changes,
+    restore:()=>change({ids:meta.groups.map(h=>h.id),marked:true,engineering:{...params.engineering,edits:{}}}),
+    undo:()=>{const step=changes.pop();if(step)change({engineering:step.before}).then(()=>changes.pop())},
+    remember:()=>{previous={page:+$('page').value,zoom,px,py}},
+    back:()=>{if(previous&&pages[previous.page]){showPage(previous.page);({zoom,px,py}=previous);position()}else fit();model?.highlight([])},
+    locate:at=>{
+      const w=Math.min($('space').clientWidth-40,($('space').clientHeight-38)*420/297)
+      zoom=2.8;px=(210-at[0])*w*zoom/420;py=(148.5-at[1])*w*zoom/420;position()
+    },
     rank:()=>request('view-review',{key:params.key}),
     orient:axis=>load({...source,title:params.title,code:params.code},axis).catch(report),
     pmi:()=>request('pmi',{source:source.id}),page:i=>{showPage(i);fit()},mesh:ids=>model?.highlight(ids),
@@ -218,6 +257,9 @@ function setView(id){
   if(id==='plan'){model.a=0;model.b=Math.PI/2}
   if(id==='slice'){
     model.a=.24;model.b=.34;model.cut=true
+    const group=meta.groups.find(g=>g.id===active)
+    const row=group?.pts.length===1?group.pts[0][1]:group?.pattern?.center?.[1]
+    if(Number.isFinite(row)&&Math.abs(row)<=model.meta.size[1]*.49)model.slice=row
     $('plane').value=model.slice/model.meta.size[1]*100
     $('depth').textContent=fmt(model.slice)+' mm'
   }
@@ -365,9 +407,9 @@ async function exportDrawings(){
     busy()
     const groups=meta.groups.filter(h=>params.marked&&params.ids.includes(h.id))
     const total=groups.reduce((n,h)=>n+h.count,0)
-    modal('已导出 '+(result.engineering?5:4)+' 个文件','<div class="receipt"><div><b>'+result.pages+'</b>页 '+result.paper+'</div><div><b>'+result.dims+'</b>可编辑尺寸</div><div><b>'+groups.length+'</b>入图孔组</div><div><b>'+total+'</b>孔段记录</div></div>'+
+    modal('审阅稿已导出','<div class="receipt"><div><b>'+result.pages+'</b>页 '+result.paper+'</div><div><b>'+result.dims+'</b>可编辑尺寸</div><div><b>'+groups.length+'</b>入图孔组</div><div><b>'+total+'</b>孔段记录</div></div>'+
       '<p>DXF 按 1∶1 毫米输出。'+(total?'CSV 序号对应当前主视方向的逐孔复核顺序。':'本次未包含孔组，CSV 仅含表头。')+'</p><div class="files">'+
-      [['sheet.dxf','DXF · 图纸'],['sheet.pdf','PDF · 审阅'],['sheet.svg','SVG · 矢量'],['holes.csv','CSV · 孔表'],...(result.engineering?[['engineering.json','JSON · 工程记录']]:[])].map(([file,title])=>'<a download href="/file/'+result.token+'/'+file+'">'+title+icon('download')+'</a>').join('')+
+      [['decision.json','复核结论'],['sheet.dxf','DXF · 图纸'],['sheet.pdf','PDF · 审阅'],['sheet.svg','SVG · 矢量'],['holes.csv','CSV · 孔表'],...(result.engineering?[['engineering.json','JSON · 工程记录']]:[])].map(([file,title])=>'<a download href="/file/'+result.token+'/'+file+'">'+title+icon('download')+'</a>').join('')+
       '</div><details class="destination"><summary>查看本机保存位置</summary><code id="folder"></code></details><p class="fine">AutoCAD 已加载插件时，在毫米模型空间执行 <code>AXISIN</code> 即可导入本次图纸。使用 AXISPAGE 翻页、AXISLOCATE 查尺寸、AXISCHECK 核验，最后 AXISDWG 生成 DWG。再次导出会更新导入目标。</p>')
     $('folder').textContent=result.folder
     $('content').insertAdjacentHTML('beforeend','<p class="fine">执行 <code>AXISDWG</code> 可在同一目录另存原生 DWG，保留当前画布。</p>')
@@ -375,6 +417,13 @@ async function exportDrawings(){
   }catch(e){report(e)}
 }
 $('export').onclick=()=>{
+  if(meta?.decision?.blocks?.length){
+    if(params?.engineering.mode==='classic'||!params?.marked){
+      change({marked:true,engineering:{...params.engineering,mode:'standard'}})
+      notice('已请求标准模式，复核后可导出审阅稿')
+    }else $('gate').click()
+    return
+  }
   if(params?.marked)return exportDrawings()
   modal('当前为仅轮廓模式','<p>直接导出将不含尺寸和孔表记录。可以先恢复自动标注，也可以继续导出轮廓。</p><button id="restore" class="primary">恢复标注并导出</button><button id="outlines">仅导出轮廓</button>')
   $('restore').onclick=async()=>{

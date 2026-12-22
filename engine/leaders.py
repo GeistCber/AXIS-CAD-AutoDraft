@@ -83,12 +83,12 @@ def candidates(job,obstacles,cut_y,right=False):
     return [r for _,r in sorted(options,key=lambda item:item[0])]
 
 
-def plan(jobs,cut_y,fixed=(),contour=()):
+def plan(jobs,cut_y,fixed=(),contour=(),occupied=()):
     """Backtrack instead of emitting intersecting arrows or discarding a label."""
     obstacles=[(p,r) for pts,r,_,pitch in jobs if not pitch for p in pts]
     options=[candidates(job,obstacles,cut_y) for job in jobs]
-    if fixed or contour:
-        from .quality import hits
+    if fixed or contour or occupied:
+        from .quality import hits, overlap
         cache={}
         def usable(route):
             x,y=route.text
@@ -96,7 +96,7 @@ def plan(jobs,cut_y,fixed=(),contour=()):
             key=(x,y,half)
             if key not in cache:
                 box=(x-half,y-2.2,x+half,y+2.2)
-                cache[key]=box[0]>9 and box[2]<221 and not any(hits(a,b,box) for a,b in fixed) and not any(
+                cache[key]=box[0]>9 and box[2]<221 and not any(overlap(box,b) for b in occupied) and not any(hits(a,b,box) for a,b in fixed) and not any(
                     hits(a,b,box) for a,b in contour if min(a[0],b[0])<box[2] and max(a[0],b[0])>box[0])
             return cache[key]
         for i,job in enumerate(jobs):

@@ -183,6 +183,32 @@ namespace Axis.Probe
             Snapshot(doc,folder,phase+"-layout");
         }
 
+        // This experiment runs only on a separate disposable copy. A feature ID
+        // and editable measurement do not in themselves establish DIMASSOC.
+        static void MoveEdge(Document doc, bool change)
+        {
+            using(var tx=doc.Database.TransactionManager.StartTransaction())
+            {
+                var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database),OpenMode.ForRead);
+                var objects=model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).ToList();
+                var d=objects.OfType<RotatedDimension>().First(x=>x.Layer=="AX_DIM");
+                var key=d.XLine2Point;
+                var edge=objects.OfType<Line>().Where(l=>l.Layer=="AX_LINE" && Math.Abs(l.Delta.X)<.0001)
+                    .OrderBy(l=>l.GetClosestPointTo(key,false).DistanceTo(key)).First();
+                if(change)
+                {
+                    if(edge.GetClosestPointTo(key,false).DistanceTo(key)>.0001)
+                        throw new InvalidDataException("No boundary at the extension point");
+                    edge.UpgradeOpen();
+                    edge.TransformBy(Matrix3d.Displacement(Vector3d.XAxis*2));
+                }
+                Record(string.Join("\t","MOVE_COPY",change?"changed":"reopened",edge.Handle,edge.StartPoint.X,
+                    d.Handle,d.XLine1Point.X,d.XLine2Point.X,ReadValue(d)));
+                tx.Commit();
+            }
+            doc.Editor.Regen();
+        }
+
         [CommandMethod("AXISRUNTEST",CommandFlags.Session)]
         public void Run()
         {
@@ -205,10 +231,34 @@ namespace Axis.Probe
                     string dwg=Path.Combine(folder,"sheet.dwg");
                     if(!File.Exists(source) || File.Exists(dwg)) throw new InvalidDataException("Source or output path");
                     File.Copy(source,Path.Combine(Out,"latest.dxf"),true);
+                    var before=Path.Combine(folder,"P0-"+parts[0]+".dwg");
+                    if(File.Exists(before))
+                    {
+                        var prior=docs.Open(before,false);
+                        docs.MdiActiveDocument=prior;
+                        using(prior.LockDocument()) Snapshot(prior,folder,"previous");
+                    }
                     var doc=docs.Add(Path.Combine(Root,"blank.dwt"));
                     docs.MdiActiveDocument=doc;
                     using(doc.LockDocument())
                     {
+                        if(File.Exists(Path.Combine(folder,"experiment")))
+                        {
+                            var latest=Path.Combine(Out,"latest.dxf");
+                            try
+                            {
+                                File.AppendAllText(latest,"\n");
+                                host.Import();
+                                using(var tx=doc.Database.TransactionManager.StartTransaction())
+                                {
+                                    var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database),OpenMode.ForRead);
+                                    if(model.Cast<ObjectId>().Any()) throw new InvalidDataException("Changed file admitted");
+                                    Record("REJECT_CHANGED\tno entities");
+                                    tx.Commit();
+                                }
+                            }
+                            finally { File.Copy(source,latest,true); }
+                        }
                         host.Import();
                         Snapshot(doc,folder,"immediate");
                         Verify(doc,folder,"import",count);
@@ -226,6 +276,19 @@ namespace Axis.Probe
                         var named=Path.Combine(folder,"AXIS-"+parts[0]+".dwg");
                         File.Copy(dwg,named,false);
                         dwg=named;
+                    }
+                    if(File.Exists(Path.Combine(folder,"experiment")))
+                    {
+                        string scratch=Path.Combine(folder,"edge-experiment.dwg");
+                        File.Copy(dwg,scratch,false);
+                        var copy=docs.Open(scratch,false);
+                        docs.MdiActiveDocument=copy;
+                        using(copy.LockDocument()) MoveEdge(copy,true);
+                        copy.CloseAndSave(scratch);
+                        var test=docs.Open(scratch,false);
+                        docs.MdiActiveDocument=test;
+                        using(test.LockDocument()) MoveEdge(test,false);
+                        test.CloseAndDiscard();
                     }
                     var reopened=docs.Open(dwg,false);
                     docs.MdiActiveDocument=reopened;

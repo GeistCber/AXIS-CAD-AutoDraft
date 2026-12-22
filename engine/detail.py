@@ -103,11 +103,25 @@ def render_dim(pg,d,p,q,trans,slot,rect):
             t=math.radians(t)
             return (center[0]+math.cos(t)*r,center[1]-math.sin(t)*r)
         radius=math.dist(p,center)+7 if "等分" in d["label"] else 14
+        # A shallow taper can have a theoretical apex metres off the sheet.
+        # Anchor extensions on the real generatrices, keeping that apex only
+        # as the mathematical centre of the native 3-point angle.
+        remote=d.get("generators") and (abs(center[0]-x-w/2)>92 or
+                                         abs(center[1]-y-h/2)>(94 if h>62 else 43))
+        if remote:
+            near,far=(r*s for r in d["generators"])
+            mid=a+d["value"]/2
+            def clearance(r):
+                xx,yy=at(mid,r+5)
+                return min(xx-x+15,x+w+15-xx,yy-y+15,y+h+15-yy)
+            radius=max([far+7]+([near-9] if near>15 else []),key=clearance)
+            root=far if radius>far else near
+            p,q=at(a,root),at(a+d["value"],root)
         radius=max(5,radius+adj)
         if not adj:
             from .quality import hits,text_box
             middle=a+d["value"]/2
-            for delta in (0,5,-5,10,-10,16,22,28):
+            for delta in (() if remote else (0,5,-5,10,-10,16,22,28)):
                 trial=radius+delta
                 if trial<4:
                     continue
@@ -120,8 +134,8 @@ def render_dim(pg,d,p,q,trans,slot,rect):
                     radius=trial
                     break
         arc=[at(a+d["value"]*i/24,radius) for i in range(25)]
-        pg.line("DIM",center,arc[0])
-        pg.line("DIM",center,arc[-1])
+        pg.line("DIM",p if remote else center,arc[0])
+        pg.line("DIM",q if remote else center,arc[-1])
         pg.line("DIM",*arc)
         pg.arrow(arc[0],arc[2])
         pg.arrow(arc[-1],arc[-3])
@@ -132,7 +146,7 @@ def render_dim(pg,d,p,q,trans,slot,rect):
                    for line in lines for aa,bb in zip(line,line[1:])):
                 loc=(x+w/2,y+h+11)
                 pg.line("DIM",arc[12],(loc[0],loc[1]-3))
-        extra=dict(center=center,a=p,b=q,base=arc[12])
+        extra=dict(center=center,a=p,b=q,base=arc[12],fixed_label=bool(remote))
         label=label[:-1]+"°)" if d.get("reference") else label+"°"
     pg.text(*loc,label,3.5,"DIM","middle",bold=True)
     dm=dict(start=begin,end=len(pg.objects),kind=k,location=loc,value=d["value"],reference=d.get("reference"),**extra)

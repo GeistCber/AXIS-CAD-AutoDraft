@@ -16,6 +16,10 @@ cases={"REF-slot":".cache/originals/slot.step","REF-shaft":".cache/originals/sha
        "gt-small":"samples/gt (1).step","gt":"samples/gt.step"}
 
 
+if os.environ.get("AXIS_INPUT_MANIFEST"):
+    rows=json.loads(Path(os.environ["AXIS_INPUT_MANIFEST"]).read_bytes())
+    cases={name.replace("_","-"):path for name,path,*_ in rows if not name.startswith("repeat-")}
+
 def ready(page):
     page.locator("#busy").wait_for(state="hidden",timeout=260000)
     expect(page.locator("#export")).to_be_enabled(timeout=50000)
@@ -77,7 +81,7 @@ def exercise(browser,code,file):
                 assert "整体" not in page.locator("#dimEditor").inner_text()
                 page.screenshot(path=str(target/"bore.png"))
         page.locator("[data-tab=qa]").click()
-        expect(page.locator("#engPanel")).to_contain_text("共投影待核")
+        expect(page.locator("#priority")).to_contain_text("加工覆盖")
         if code=="gt-small":
             match=page.locator("#checkList button").filter(has_text="定义点共投影")
             expect(match).to_have_count(1)
@@ -92,7 +96,7 @@ def exercise(browser,code,file):
         assert payload["dims"]==shown and payload["engineering"]
         folder=Path(payload["folder"])
         assert folder.is_relative_to(ROOT/".cache/client")
-        for name in ("sheet.dxf","sheet.pdf","sheet.svg","holes.csv","engineering.json"):
+        for name in ("sheet.dxf","sheet.pdf","sheet.svg","holes.csv","engineering.json","sheet.ok","decision.json"):
             shutil.copyfile(folder/name,target/name)
         exported=json.loads((target/"engineering.json").read_bytes())
         assert len(exported["views"])>=3 and exported["features"] and exported["quality"]
@@ -143,9 +147,14 @@ with sync_playwright() as api:
     shells=list((Path.home()/"AppData/Local/ms-playwright").glob("chromium_headless_shell-*/**/chrome-headless-shell.exe"))
     browser=api.chromium.launch(headless=True,executable_path=str(max(shells)) if shells else None,
                                 args=["--enable-unsafe-swiftshader"])
+    failed=[]
     try:
         for code,file in cases.items():
             if len(sys.argv)<3 or code in sys.argv[2:]:
-                exercise(browser,code,ROOT/file)
+                try:exercise(browser,code,ROOT/file)
+                except Exception as e:
+                    print("FAILED",code,str(e)[:160],flush=True)
+                    failed.append(code)
+        if failed:raise SystemExit(str(failed))
     finally:
         browser.close()

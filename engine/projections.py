@@ -92,7 +92,18 @@ def draw_projection(book,opts):
             p=(x-vx*4,y-vy*4)
             sheet0.line("CUT",p,(x+vx*4,y+vy*4))
             sheet0.arrow(p,(x,y),2,"CUT")
-            sheet0.text(x+vx*6,y+vy*6,t["label"][0],3.4,"CUT","middle",bold=True)
+            # Cut markers are placed after leaders. Keep both endpoints and
+            # move only the letter when the default offset hits a label.
+            from .quality import text_box,overlap
+            occupied=[text_box(val) for k,_,val,_ in sheet0.objects if k=="text"]
+            tx,ty=x+vx*6,y+vy*6
+            for offset in (6,-7,11,-12):
+                u,v=x+vx*offset,y+vy*offset
+                rect=text_box((u,v,t["label"][0],3.4,"middle",0,True))
+                if 10<rect[0] and rect[2]<218 and 36<rect[1] and rect[3]<207 and not any(overlap(rect,b) for b in occupied):
+                    tx,ty=u,v
+                    break
+            sheet0.text(tx,ty,t["label"][0],3.4,"CUT","middle",bold=True)
     panels=cuts+[dict(label=v) for v in views]
     slots=compact_slots(book,panels,available)
     for n,t in enumerate(panels):
