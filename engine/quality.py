@@ -517,6 +517,12 @@ def inspect(book):
     best=max(data["choices"],key=lambda x:x["positions"])
     if best["positions"]>len({tuple(p) for g in data["groups"] for p in g["pts"]}):
         issue("review","view","建议对照 "+best["axis"]+" 方向复查侧孔")
+    from .admission import assess
+    # Additional errors concern missing control evidence, independent of the candidate inventory.
+    for p in assess(book)["blocks"]:
+        if p["code"] not in ("noAudit","excluded") and not any(
+                i["code"]==p["code"] and i["id"]==p["id"] and i["fid"]==p["fid"] for i in issues):
+            issues.append(p)
     codes=Counter(x["code"] for x in issues)
     counts=Counter(x["level"] for x in issues)
     states=Counter(f["status"] for f in features.values())
@@ -546,7 +552,7 @@ def inspect(book):
                  inventoryErrors=invalid,proofErrors=codes["proof"],unplacedRequired=pending["required"],
                  tableOnly=states["tableOnly"],linkErrors=codes["link"],
                  coverage=rate,candidatePlacementRate=rate,manufacturingCoverage=None,
-                 result="需复核" if issues else "自动检查未发现异常")
+                 result="导出阻断" if counts["error"] else "需复核" if issues else "加工覆盖未评定")
     return dict(summary=summary,issues=issues,
                 basis="附加入图率只计去重后候选中的原生项，含参考，不含总图。必要性为几何推荐。表列仅提供测量值，孔表证明相同物理量已记录，均不代表已生成原生尺寸。待核与参考为各载体子项。无独立签审清单，加工覆盖率未知。孔壁跨度不能证明加工孔深。",
                 disposition=disposition,overviewRoles=dict(overview_roles),ledger=ledger,

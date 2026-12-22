@@ -83,6 +83,22 @@ def check_candidate(d,f,parts,issues):
         issues.append("定义点轴向距离与尺寸值不符")
     if d["kind"]=="aligned" and abs(math.dist(a,b)-val)>TOL:
         issues.append("定义点间距与对齐尺寸不符")
+    if f.get("profile"):
+        if f["type"]=="等分球窝":
+            if any(q["type"]!="sphere" or abs(q["radius"]*2-p["dia"])>TOL or
+                    abs(math.dist(q["origin"],f["position"])*2-p["pcd"])>TOL for q in parts):
+                issues.append("球面与球心分布圆不一致")
+        elif f["type"]=="局部壁厚":
+            if len(parts)!=2 or abs(math.dist(a,b)-p["distance"])>TOL or any(
+                abs(abs(sum((a[t]-b[t])*s["normal"][t] for t in range(3)))-val)>TOL for s in parts):
+                issues.append("法向厚度与两壁不符")
+        elif d.get("supportArc") is not None:
+            arc=next((s for s in parts if s["id"]==d["supportArc"]),None)
+            if not arc or any(abs(arc["origin"][i]-a[i])>TOL for i in AXES[arc["axis"]]) or abs(arc["radius"]-val)>TOL:
+                issues.append("槽底半径与实际圆弧不符")
+        elif p.get("through") and not set(p["walls"]+p["ends"]).issubset(f["faces"]):
+            issues.append("开口环缺少端面或槽壁")
+        return
     if d["kind"] in ("diameter","radius"):
         radius=val/(2 if d["kind"]=="diameter" else 1)
         candidates=[s for s in parts if s["type"] in ("cylinder","cone") and s["axis"]==j
@@ -116,6 +132,12 @@ def check_candidate(d,f,parts,issues):
             angle=math.degrees(math.atan2(abs(n[u]),abs(n[v])))
             if abs(val-(angle if d["kind"]=="angle" else face["hi"][u]-face["lo"][u]))>TOL:
                 issues.append("斜面尺寸与平面法线或区间不符")
+    if d.get("supportArc") is not None:
+        arc=next((s for s in parts if s["id"]==d["supportArc"]),None)
+        u,v=AXES[j]
+        if (not arc or any(abs(a[i]-arc["origin"][i])>TOL for i in (u,v)) or
+            abs(math.remainder(math.atan2(b[v]-a[v],b[u]-a[u])-arc["midAngle"],math.tau))>arc["sweep"]/2+TOL):
+            issues.append("端弧中心或箭头不在指定修剪弧段")
     if f.get("prism"):
         base=[s for s in parts if s["type"]=="plane" and s["axis"]==j and s["lo"]==p["lo"] and s["hi"]==p["hi"]]
         if not base or any(s["id"] not in base[0]["adj"] for s in parts if s not in base):
@@ -249,6 +271,11 @@ def attach(book):
                     ends=[sorted(t) for t in ends],axes=axes,axis=k,issues=list(dict.fromkeys(issues)))
         if d.get("category")=="定位" or d.get("label","").startswith(("孔位 ","阵列中心")):
             result["datum"]={k:book.datum[k] for k in ("key","origin")}
+        result["frame"]=dict(axis=book.data["axis"],origin=book.data["origin"],view=d.get("view"),page=d.get("page"))
+        if "a" in d and "b" in d:
+            result["points"]=[d["a"],d["b"]]
+        if f.get("profile"):
+            result["edges"]=f["params"].get("edges",f["params"].get("edgeIds",[]))
         return result
 
     records={}

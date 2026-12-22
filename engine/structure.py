@@ -71,7 +71,8 @@ def structures(topo,size,result,emit):
                     kind="开口槽"
             elif closed and all(f["hi"][j]-f["lo"][j]<size[j]-TOL for j in (a,b)):
                 kind="矩形凸台"
-            elif rect and length/w>3.5 and counts[a]==1 and depth>w:
+            elif (rect and length/w>3.5 and counts[a]==1 and depth>w and
+                  length<size[a]-TOL and depth<size[k]-TOL and w<size[b]-TOL):
                 kind="加强筋"
                 reason="薄壁凸起，确认加强筋用途"
             if not kind:
@@ -82,6 +83,11 @@ def structures(topo,size,result,emit):
             emitted.add((kind,tuple(sorted(ids))))
             params=dict(length=rnd(length),width=rnd(w),depth=rnd(depth),sign=polarity*s,long=a,short=b,
                         lo=f["lo"],hi=f["hi"],radius=rnd(w/2) if ends else 0,closed=bool(closed or len(ends)==2))
+            if ends:
+                arc=max(ends,key=lambda q:q["sweep"])
+                center=arc["origin"][:]
+                center[k]=z
+                params.update(arcCenter=center,arcFace=arc["id"],arcPhase=arc["midAngle"])
             emit(kind,ids,ctr,k,params,reason,prism=True)
             if kind in ("矩形型腔","矩形槽"):
                 for j in (a,b):

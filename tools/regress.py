@@ -67,9 +67,8 @@ def evaluate(task,args):
         report=tmp/"part.json"
         row["cache"]=report.exists() and not args.fresh
         if not row["cache"]:
-            p=subprocess.run([sys.executable,"-m","engine.geometry",str(path),str(tmp),axis],cwd=ROOT,
-                         timeout=240,capture_output=True,env={**os.environ,"PYTHONUTF8":"1"},
-                         creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            from engine.supervisor import compute
+            p=compute(path,tmp,axis,ROOT)
             if p.returncode:
                 reason=(p.stderr or p.stdout).decode("utf-8","replace").strip()[-350:]
                 if "可量测的实体边界" in reason or "0 个" in reason:
@@ -80,6 +79,9 @@ def evaluate(task,args):
                    features=dict(Counter(f["type"] for f in data["features"])),choices=data["choices"])
         s=Sheet(data,name,"AX-TEST",options={"mode":args.mode})
         export(s,dst)
+        if args.version.startswith("eng-"):
+            from engine.admission import receipt
+            receipt(s,dst,hashlib.sha256(json.dumps(s.options,sort_keys=True).encode()).hexdigest())
         doc=ezdxf.readfile(dst/"sheet.dxf")
         m=doc.modelspace()
         dims=list(m.query("DIMENSION"))
@@ -102,6 +104,8 @@ def evaluate(task,args):
                    quality=getattr(s,"quality",{}).get("summary",{}),deferred=len(s.deferred),
                    sections=len(data.get("cuts",[]))+int(bool(data["section"])))
     except Exception as ex:
+        if isinstance(ex,TimeoutError):row["state"]="timeout"
+        if "需要 1 个实体" in str(ex) and row["state"]=="error":row["state"]="multiple"
         import traceback
         row.update(message=f"{type(ex).__name__} {ex} @{traceback.extract_tb(ex.__traceback__)[-1].lineno}")
     row["seconds"]=round(time.perf_counter()-start,3)

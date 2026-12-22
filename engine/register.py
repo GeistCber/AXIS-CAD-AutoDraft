@@ -40,6 +40,15 @@ def measured(dim, features, faces):
         return False
     for fid in dim["refs"]:
         f=features[fid]
+        if f["type"]=="局部壁厚" and f["params"]["hits"] and len(f["faces"])==2:
+            if abs(f["params"]["distance"]-dim["value"])>.0002:return False
+            continue
+        if f["type"]=="斜孔段" and not f["review"]:
+            if dim["kind"]=="angle":
+                v=[y-x for x,y in zip(f["position"],f["params"]["end"])]
+                if abs(dim["value"]-math.degrees(math.atan2(v[AXES[f["axis"]][1]],v[AXES[f["axis"]][0]]))%180)>.001:return False
+            elif abs(math.dist(dim["a"],dim["b"])-dim["value"])>.0002:return False
+            continue
         if f["review"] or len(f["faces"])!=1:
             return False
         face=faces[f["faces"][0]]

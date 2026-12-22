@@ -1,5 +1,7 @@
 """STEP in millimetres -> analytic features, indexed shaded mesh, projections and a true section."""
 import json
+import time
+import hashlib
 import math
 from collections import defaultdict
 from pathlib import Path
@@ -44,7 +46,17 @@ def walk(shape,kind):
 
 def bounds(s):
     b=Bnd_Box()
-    BRepBndLib.AddOptimal_s(s,b,False,False)
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Sphere
+    from .extrema import sphere_bounds
+    for face in walk(s,TopAbs_FACE):
+        face=TopoDS.Face_s(face)
+        sf=BRepAdaptor_Surface(face)
+        if sf.GetType()==GeomAbs_Sphere:
+            for xyz in sphere_bounds(face,sf):
+                b.Add(gp_Pnt(*xyz))
+        else:
+            BRepBndLib.AddOptimal_s(face,b,False,False)
     if b.IsVoid():
         raise ValueError("没有可量测的实体边界。请从原 CAD 导出含精确曲面的 STEP 实体，纯三角网格无法标注。")
     lo,hi=np.array(b.Get()).reshape(2,3)
@@ -222,6 +234,8 @@ def process(path,folder,axis="auto",progress=print):
     progress("合并同轴面 · 核对分度")
     groups,off,partial=identify(faces)
     topology,features=extract(faces,size.tolist(),groups)
+    from .local_form import local_form
+    local_form(shape,topology,features,faces)
     w,h,d=size
     central=[g for g in groups if g["count"]==1 and math.hypot(*g["pts"][0])<min(w,h)*.15]
     datum=max(central,key=lambda g:g["dia"])["pts"][0] if central else [0.,0.]
@@ -233,10 +247,19 @@ def process(path,folder,axis="auto",progress=print):
     progress("投影主视图 · 计算遮挡")
     use_exact=len(faces)<=1900
     fallback=[]
+    timings={}
     def view(direction):
         if not use_exact:
             return project(shape,direction)
-        lines=exact(shape,direction,max(size))
+        t=time.monotonic()
+        # The parent supervises each blocking OCCT call outside of its GIL.
+        marker=folder/"active-view"
+        marker.write_text(str(direction),encoding="ascii")
+        try:
+            lines=exact(shape,direction,max(size))
+        finally:
+            timings[str(direction)]=round(time.monotonic()-t,4)
+            marker.unlink(missing_ok=True)
         k=next(i for i,v in enumerate(direction) if v)
         w,h=[v for i,v in enumerate(size) if i!=k]
         if any(abs(x)>w/2+.005 or abs(y)>h/2+.005 for group in lines.values() for line in group for x,y in line):
@@ -266,6 +289,10 @@ def process(path,folder,axis="auto",progress=print):
               volume=round(abs(props.Mass()),3),triangles=ntri,groups=groups,datum=datum,off=off,
               partType=choices[0]["family"],fallback=fallback,cuts=cuts,extraViews=extra,
               topology=topology,features=features,ranges=ranges,side=view((1,0,0)),partial=partial,top=top,front=front,section=sec,exact=use_exact)
+    data.update(sourceHash=hashlib.sha256(Path(path).read_bytes()).hexdigest(),viewSeconds=timings,
+                missingMesh=[i for i,(x,y) in enumerate(zip(ranges,ranges[1:])) if x==y])
+    from .typical import families
+    families(data)
     (folder/"part.json").write_text(json.dumps(data,separators=(",",":")),encoding="utf-8")
     return data
 

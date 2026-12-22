@@ -179,6 +179,8 @@ def extract(faces,size,groups):
     from .structure import structures
     structures(topo,size,result,emit)
     reconcile_bores(groups,fs,result,emit)
+    from .profiles import extract_profiles
+    extract_profiles(faces,topo,result,emit)
     return topo,result
 
 

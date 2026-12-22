@@ -54,7 +54,7 @@ def graph(faces):
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepGProp import BRepGProp
     from OCP.Bnd import Bnd_Box
-    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Cone
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Cone, GeomAbs_Sphere
     from OCP.GProp import GProp_GProps
     from OCP.TopAbs import TopAbs_REVERSED, TopAbs_EDGE, TopAbs_VERTEX
     from OCP.TopTools import TopTools_IndexedMapOfShape
@@ -72,6 +72,11 @@ def graph(faces):
         BRepGProp.SurfaceProperties_s(face,p)
         rec=dict(id=i,lo=vec(b.Get()[:3]),hi=vec(b.Get()[3:]),area=rnd(p.Mass()),
                  center=vec(p.CentreOfMass().Coord()),adj=[],axis=None,type="free")
+        if sf.GetType()==GeomAbs_Sphere:
+            from .extrema import sphere_bounds
+            low,high=sphere_bounds(face,sf)
+            rec.update(type="sphere",origin=vec(sf.Sphere().Location().Coord()),radius=rnd(sf.Sphere().Radius()),
+                       inward=rev,lo=vec(low),hi=vec(high))
         if sf.GetType()==GeomAbs_Plane:
             n=sf.Plane().Axis().Direction().Coord()
             oriented=[-v if rev else v for v in n]
@@ -92,6 +97,8 @@ def graph(faces):
                 t=sf.Value((u+v)/2,(sf.FirstVParameter()+sf.LastVParameter())/2).Coord()
                 phase=math.atan2(t[c]-loc[c],t[a]-loc[a])
                 rec.update(angle=phase-(v-u)/2,midAngle=phase)
+            if cyl and k is None:
+                rec["axialEnds"]=[]
             if cyl:
                 rec.update(radius=rnd(obj.Radius()),rims=[])
             elif k is not None:
@@ -105,6 +112,14 @@ def graph(faces):
         # cap. Face extrema alone also include trimmed/intersecting cylinders.
         slopes=[records[i] for i in pair if "straightDirections" in records[i]]
         walls=[records[i] for i in pair if "rims" in records[i] and records[i]["axis"] is not None]
+        for i in pair:
+            if "axialEnds" in records[i] and len(pair)==2:
+                curve=BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(e+1)))
+                if curve.GetType()==GeomAbs_Circle:
+                    obj=curve.Circle()
+                    if abs(obj.Radius()-records[i]["radius"])<TOL and abs(dot(obj.Axis().Direction().Coord(),records[i]["normal"]))>.99999:
+                        records[i]["axialEnds"].append(dict(edge=e,neighbor=next(j for j in pair if j!=i),
+                            center=vec(obj.Location().Coord()),span=curve.LastParameter()-curve.FirstParameter()))
         if slopes or (walls and len(pair)==2):
             curve=BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(e+1)))
             if slopes and curve.GetType()==GeomAbs_Line:

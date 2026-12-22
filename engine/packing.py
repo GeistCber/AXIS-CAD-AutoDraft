@@ -66,7 +66,8 @@ def leader(pg, dim, p, q, rect, side, lane, tilt):
     half = length(label)/2
     if dia:
         r = math.dist(p, q)
-        q = p[0]+side*r*math.cos(tilt), p[1]+r*math.sin(tilt)
+        if not dim.get("control"):
+            q = p[0]+side*r*math.cos(tilt), p[1]+r*math.sin(tilt)
     knee = x+w+3 if side > 0 else x-3
     ty = y+h/2+lane*10+dim.get("offset", 0)
     loc = knee+side*(half+1), ty-3.2
@@ -168,7 +169,8 @@ class Projection:
                         leader(pg,d,p,q,self.rect,sign,lane,tilt)
                         yield pg
         else:
-            for delta in ([0,5,-5,10,16,22,28] if d["kind"]=="angle" and not manual else [0]):
+            deltas=[0,5,-5,10,16,22,28] if d["kind"]=="angle" else [0,-16,6,-22,16,-32,27,-43,38,-54,51,-67,66,-82]
+            for delta in ([0] if manual else deltas):
                 pg=Trial(self.book,[])
                 render_dim(pg,dict(d,offset=d["offset"]+delta),p,q,self.project,0,self.rect)
                 yield pg
@@ -265,13 +267,13 @@ def wrap(tags, width):
 
 
 def tag(d):
-    return d["fid"]+" "+d["label"]+(" ×"+str(len(d["refs"])) if len(d["refs"])>1 else "")
+    return d["fid"]+" "+("典型 " if d.get("typicalOf") else "")+d["label"]+(" 贯通" if d.get("through") else "")+(" ×"+str(len(d["refs"])) if len(d["refs"])>1 else "")
 
 
 def compose(book, batches):
     """The prior selection is a hard floor, never an interchangeable quota."""
     from .detail import Additional
-    if len(batches)<3 or book.options.get("method")=="ordinate":
+    if (len(batches)<3 and not any(d.get("control") for d in book.plan)) or book.options.get("method")=="ordinate":
         return False
     required={d["id"] for _,group in batches for d in group}
     required.update(d["id"] for d in book.plan if d["manual"])
@@ -322,7 +324,7 @@ def compose(book, batches):
     per_page=cols*2
     pages=math.ceil(units/per_page)
     legacy=math.ceil(len(batches)/(2 if any(p.rect[3]>70 for p in projections.values()) else 4))
-    if pages>legacy:
+    if pages>legacy and not any(d.get("reserve") for d in initial):
         return False
     # Fill gaps with reliable, functionally distinct witnesses first. Keep
     # uncertain cone ends and sub-resolution details in the review register.
@@ -344,6 +346,7 @@ def compose(book, batches):
         k=VIEWS[f["view"]][0]
         return d["view"],face["lo"][k],face["hi"][k]
     spans={slope_span(e) for e in initial if e["label"]=="斜面投影"}
+    remaining=[d for d in remaining if not d.get("control") and not d.get("series")]
     for d in sorted(remaining,key=priority):
         # Slopes on complex castings can be present by the hundred. Keep
         # related slope pairs together or use the keyed face schedule.
@@ -368,6 +371,14 @@ def compose(book, batches):
                     break
         else:
             d["view"]=old
+    from .controls import reserve
+    controls=[(None,[d for cell in cells for d,_,_ in cell.items])]
+    reserve(book,controls)
+    for _,batch in controls[1:]:
+        for control in batch:
+            if not place(control):
+                # The full-width legacy grid supplies an independent viewport.
+                return False
     plan=[d for cell in cells for d,_,_ in cell.items]
     # Filling unused slots can close a dimensional chain. Refit any newly
     # parenthesized reference using the same clearance tests as initial layout.

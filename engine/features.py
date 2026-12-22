@@ -26,6 +26,9 @@ def pattern(points):
     steps = np.diff(np.r_[angles,angles[0]+TAU])*180/math.pi
     if min(steps) < .01:
         return None
+    # Four planar corners define a circumcircle even for an ordinary mounting grid.
+    if len(points)==4 and all(len(set(row))==2 for row in zip(*points)):
+        return None
     step=360/len(points)
     start=float(np.min(np.degrees(angles)%360))
     return dict(center=(center+param[:2]).round(5).tolist(),diameter=round(2*np.mean(radii),4),
@@ -68,7 +71,13 @@ def identify(faces):
                 off_axis+=1
             continue
         x,y,z=cyl.Location().Coord()
-        low,high=sorted([round(z+d.Z()*v,4) for v in (surf.FirstVParameter(),surf.LastVParameter())])
+        # Trimmed axial extrema, shared with topology.graph; UV parameter ranges
+        # may extend beyond a crossing face on the underlying cylinder.
+        from OCP.BRepBndLib import BRepBndLib
+        from OCP.Bnd import Bnd_Box
+        box=Bnd_Box()
+        BRepBndLib.AddOptimal_s(face,box,False,False)
+        low,high=[round(box.Get()[j],5) for j in (2,5)]
         vx=cyl.XAxis().Direction()
         ang=math.atan2(vx.Y(),vx.X()) + (start if d.Z()>0 else -stop)
         key=(round(x,4),round(y,4),round(2*cyl.Radius(),4))

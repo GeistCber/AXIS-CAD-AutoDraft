@@ -76,7 +76,7 @@ def coordinates(sheet,path):
     with path.open("w",encoding="utf-8-sig",newline="") as f:
         writer=csv.writer(f)
         writer.writerow(["主视方向","孔段组","序号","X/mm","Y/mm","直径/mm","Z下界/mm","Z上界/mm","轴向跨度/mm",
-                         "分度圆直径/mm","相对+X角度/度","等分","分度圆心X/mm","分度圆心Y/mm"])
+                         "分度圆直径/mm","相对+X角度/度","等分","分度圆心X/mm","分度圆心Y/mm","主视中心系原点相对图纸基准X","同Y","同Z","基准X/mm","基准Y/mm","基准下界/mm","基准上界/mm"])
         for h in sheet.groups:
             p=h["pattern"]
             def ang(pt):
@@ -88,6 +88,8 @@ def coordinates(sheet,path):
                     row.extend([p["diameter"],ang((x,y)),"是" if p["equal"] else "否",*p["center"]])
                 else:
                     row.extend([""]*5)
+                datum=sheet.datum.get("origin",[0,0,0])
+                row.extend([-v for v in datum]+[round(x-datum[0],5),round(y-datum[1],5),round(h["low"]-datum[2],5),round(h["high"]-datum[2],5)])
                 writer.writerow(row)
 
 
@@ -197,6 +199,7 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             # slope. Preserve the aligned type when either endpoint moves.
             attrs=ent.dimension.dxf
             attrs.dimtype=(attrs.dimtype & ~15) | 1
+            if dm.get("prefix"):attrs.text=dm["prefix"]+"<>"
             # Keep group 50 as well. ezdxf projects onto it for readback.
         elif dm["kind"]=="radius":
             ent=m.add_radius_dim(pos(dm["center"]),mpoint=pos(dm["tip"]),dimstyle=style.dxf.name,dxfattribs=attr)

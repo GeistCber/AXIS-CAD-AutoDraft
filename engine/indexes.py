@@ -17,7 +17,9 @@ def coordinate_rows(data,rows,origin,groups,method):
         k=f["axis"]
         a,b=AXES[k]
         if "point" in r:
-            matches=[hole for hole in holes if hole.get("group")==f.get("group") and
+            group=next(g for g in groups if g["id"]==f["group"])
+            owned=[set(ids) for pt,ids in zip(group["pts"],group["memberFaces"]) if pt==r["point"]]
+            matches=[hole for hole in holes if hole.get("group")==f.get("group") and set(hole["faces"]) in owned and
                     abs(hole["params"]["dia"]-r["dia"])<.0002 and
                     all(abs(x-y)<.002 for x,y in zip(hole["position"][:2],r["point"]))]
             if len(matches)!=1:

@@ -51,6 +51,9 @@ def candidates(data,groups,origin,method="mixed"):
         tip[b]+=r*math.sin(phase)
         add(f,label,o,tip,kind="radius" if radial else "diameter",view=f["view"],
             value=r if radial else r*2,category="定形")
+    from .controls import profile_dims
+    byid={f["id"]:f for f in features}
+    typical={}
     dense=sum(g["count"] for g in groups)>12
     for g in groups:
         f=bygroup.get(g["id"])
@@ -103,6 +106,34 @@ def candidates(data,groups,origin,method="mixed"):
         p=f["params"]
         o=f["position"]
         name=f["type"]
+        if f.get("profile"):
+            start=len(results)
+            profile_dims(f,byid,origin,add,span,angle,circular)
+            if name=="圆底槽":
+                arc=data["topology"]["faces"][p["arc"]]
+                m=arc["axis"]
+                center=arc["origin"][:]
+                center[m]=o[m]
+                tip=center[:]
+                for j,dv in zip(AXES[m],(math.cos(arc["midAngle"]),math.sin(arc["midAngle"]))):
+                    tip[j]+=p["radius"]*dv
+                add(f,"槽底半径",center,tip,kind="radius",view=("side","front","top")[m],
+                    value=p["radius"],supportArc=arc["id"])
+            for d in results[start:]:
+                d["control"]=True
+                if "family" in f and not f["ordinal"] and d["category"]!="定位":
+                    d["refs"]=f["family"][:]
+                    d["through"]=True
+                if name in ("局部壁厚","斜孔段"):
+                    key=(name,d["label"],round(d["value"],3),k,round(p.get("dia",0),3),round(p.get("length",0),3))
+                    if name=="斜孔段" and d["kind"]=="angle":
+                        key=(name,"angle",k,round(p["dia"],3),round(p["length"],3))
+                    d["typical"]=key not in typical or bool(f.get("review"))
+                    typical.setdefault(key,d["id"] if "id" in d else f["id"])
+                    d["example"]=typical[key]
+            continue
+        if f.get("controlledByLoop") or f.get("boreFloor"):
+            continue
         if f.get("hole"):
             if f.get("group") and f["group"] not in {g["id"] for g in groups}:
                 continue
@@ -151,7 +182,8 @@ def candidates(data,groups,origin,method="mixed"):
                 span(f,name+role,axis,p["lo"][axis],p["hi"][axis],o,view=f["view"],category="定形")
             span(f,name+("高" if name=="矩形凸台" else "深"),k,o[k],o[k]+p["sign"]*p["depth"])
             if p["radius"]:
-                circular(f,"端部半径",moved(o,i,p["hi"][i]-p["radius"]),p["radius"],0 if i==a else math.pi/2,True)
+                circular(f,"端部半径",p["arcCenter"],p["radius"],p["arcPhase"],True)
+                results[-1]["supportArc"]=p["arcFace"]
             for axis in (i,j):
                 span(f,name+"中心"+"XYZ"[axis],axis,origin[axis],o[axis],o,view=f["view"],category="定位")
         elif name=="环形槽":

@@ -201,6 +201,11 @@ def host(row,args):
         assert blank.resolve().parent==work.resolve() and not blank.samefile(args.template)
         for dx in [bundle/"sheet.dxf",bundle.parent/"latest.dxf"]:
             shutil.copyfile(dest/"sheet.dxf",dx)
+        proof=dest/"sheet.ok"
+        if proof.is_file():
+            for folder in [bundle,bundle.parent]:
+                (folder/"approved").mkdir(exist_ok=True)
+                shutil.copyfile(proof,folder/"approved"/(sha(dest/"sheet.dxf")+".ok"))
         proc=subprocess.run([str(args.acad),"/i",str(blank),"/s",str(ROOT/"tools"/"host.scr"),"/l","en-US"],
                     cwd=work,capture_output=True,timeout=70,creationflags=subprocess.CREATE_NO_WINDOW,
                     env={**os.environ,"AXIS_DLL":plugin.as_posix(),"AXIS_TRACE_LEADERS":"1","AXIS_TRACE_BREP":"1"})

@@ -81,7 +81,7 @@ def render_dim(pg,d,p,q,trans,slot,rect):
         extra=dict(a=p,b=q,base=end,vertical=vert)
     elif k in ("diameter","radius"):
         loc=(x+w+11,y+h/2-10+adj)
-        if k=="diameter":
+        if k=="diameter" and not d.get("control"):
             q=(p[0]+(q[0]-p[0])*.8660254037844386,p[1]-(q[0]-p[0])*.5)
         pg.line("DIM",p,q,(loc[0]-9,loc[1]+3),(loc[0]+10,loc[1]+3))
         pg.arrow(q,p)
@@ -95,7 +95,7 @@ def render_dim(pg,d,p,q,trans,slot,rect):
         pg.arrow(u,v)
         pg.arrow(v,u)
         loc=((u[0]+v[0])/2+vx*.4,(u[1]+v[1])/2+vy*.4)
-        extra=dict(a=p,b=q,base=u,distance=(8+adj)/s)
+        extra=dict(a=p,b=q,base=u,distance=(8+adj)/s,prefix=prefix)
     else:
         center=trans(d["center"])
         a=d["startAngle"]
@@ -167,7 +167,9 @@ def engineering(book,opts):
     book.plan=[d for d in book.plan if not d.get("indexColumn") or d["manual"]]
     for i,d in enumerate(book.plan):
         d["sequence"]=i+1
-    adaptive=min(20,10+len(book.plan)//12)
+    from .controls import repeated_sections
+    repeated_sections(book)
+    adaptive=min(20,10+sum(not d.get("control") for d in book.plan)//12)
     budget={"compact":4,"standard":adaptive,"detail":max(36,min(64,adaptive*3))}.get(opts.get("mode"),10)
     # Seed independent value-and-direction families first. Repeated angles
     # with unrelated supports remain separate candidates, eligible for every
@@ -186,7 +188,9 @@ def engineering(book,opts):
                 d["repeatProposal"]=True
                 continue
             families.add(family)
-        seeds.append(d)
+        if not d.get("series") or d["manual"]:seeds.append(d)
+    if opts.get("mode")!="compact":
+        seeds=[d for d in seeds if not d.get("control")]
     groups=list(partitions(seeds))
     batches=distribute(groups,budget)
     # A side bore has no diameter on the overview. Reserve a separate cell when
@@ -198,10 +202,14 @@ def engineering(book,opts):
             required=[d for d in batch if d["label"] in reserved and d["id"] not in placed]
             if required:
                 batches.append((view,required))
+        batches.extend((d["view"],[d]) for d in book.plan if d["manual"] and d["id"] not in placed)
     mark_dependencies(book,batches)
     book.grouped=opts.get("layout","grouped")=="grouped" and opts.get("mode") in ("standard","detail")
     from .packing import compose
     if not (book.grouped and compose(book,batches)):
+        if opts.get("mode")!="compact":
+            from .controls import reserve
+            reserve(book,batches)
         original(book,batches)
     index_pages(book,rows)
     book.deferred.extend(indexed)

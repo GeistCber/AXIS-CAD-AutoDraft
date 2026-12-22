@@ -61,6 +61,7 @@ def choose(book,items,opts):
         if not isinstance(edit,dict):
             raise ValueError("标注参数需为对象")
         d["manual"]=bool(edit)
+        d["locked"]=bool(edit.get("lock"))
         if edit.get("view") in d["views"]:
             d["view"]=edit["view"]
         delta=float(edit.get("offset",0))
@@ -118,6 +119,14 @@ def mark_dependencies(book,batches):
         f=features[d["fid"]]
         p=f["params"]
         k=d["axis"]
+        if d["label"]=="孔段长" and f.get("hole"):
+            for x in selected:
+                if x["label"]!="沉孔深" or x["axis"]!=k:continue
+                fx=features[x["fid"]]
+                if (not fx.get("depthVerified") or not any(set(c)==set(fx["faces"]) for c in f.get("connected",[]))
+                    or abs(x["value"]+d["value"]-book.data["size"][k])>.0002):continue
+                mark(d,[x],"外形全厚扣除相邻沉孔深度，下段轴向跨度为参考")
+                if d.get("reference"):d["derivedFrom"].append("P1N"+str(k+1))
         if d["label"]=="孔中心真距":
             legs=[labels.get((d["fid"],"孔距 "+axis)) for axis in "XY"]
             if all(legs) and abs(math.hypot(*(x["value"] for x in legs))-d["value"])<.0002:

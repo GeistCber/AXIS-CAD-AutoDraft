@@ -104,6 +104,15 @@ namespace Axis.Host
                         if (!HasGraphics(tx,dim))
                             throw new InvalidDataException("标注未生成尺寸线或文字，导入已回滚。");
                     }
+                    using(var audit=source.TransactionManager.StartTransaction())
+                    {
+                        var from=(DBDictionary)audit.GetObject(source.NamedObjectsDictionaryId,OpenMode.ForRead);
+                        var entry=(Xrecord)audit.GetObject(from.GetAt("AXIS_REVIEW"),OpenMode.ForRead);
+                        var to=(DBDictionary)tx.GetObject(db.NamedObjectsDictionaryId,OpenMode.ForWrite);
+                        var copy=new Xrecord {Data=entry.Data};
+                        to.SetAt(to.Contains("AXIS_REVIEW")?"AXIS_REVIEW_"+Guid.NewGuid().ToString("N"):"AXIS_REVIEW",copy);
+                        tx.AddNewlyCreatedDBObject(copy,true);
+                    }
                     tx.Commit();
                 }
                 ed.WriteMessage($"\nAXIS_IMPORTED entities={count} dimensions={dimensions.Count} mm");
@@ -205,12 +214,41 @@ namespace Axis.Host
             catch (System.Exception e) { editor.WriteMessage("\nAXIS_ERROR " + e.Message); }
         }
 
+        static string Approval(string path)
+        {
+            using (var stream=File.OpenRead(path))
+            using (var hasher=System.Security.Cryptography.SHA256.Create())
+            {
+                string sha=BitConverter.ToString(hasher.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
+                var receipt=Path.Combine(Path.GetDirectoryName(path),"approved",sha+".ok");
+                if(!File.Exists(receipt)) throw new InvalidDataException("工程检查未通过或文件已变更，请从工作台重新复核导出。");
+                var line=File.ReadAllText(receipt);
+                if(!line.StartsWith("AXIS-REVIEW-1 "+sha+" ",StringComparison.Ordinal))
+                    throw new InvalidDataException("工程检查记录与图纸不匹配。");
+                return line;
+            }
+        }
+
         static Database ReadSource(string path=null)
         {
             var source = new Database(false,true);
             try
             {
-                source.DxfIn(path ?? Latest, null);
+                string file=path ?? Latest;
+                using(var guard=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read))
+                {
+                    var receipt=Approval(file);
+                    source.DxfIn(file,null);
+                    using(var tr=source.TransactionManager.StartTransaction())
+                    {
+                        var dict=(DBDictionary)tr.GetObject(source.NamedObjectsDictionaryId,OpenMode.ForWrite);
+                        var record=new Xrecord();
+                        dict.SetAt("AXIS_REVIEW",record);
+                        tr.AddNewlyCreatedDBObject(record,true);
+                        record.Data=new ResultBuffer(new TypedValue((int)DxfCode.Text,receipt));
+                        tr.Commit();
+                    }
+                }
                 return source;
             }
             catch { source.Dispose(); throw; }
@@ -442,6 +480,11 @@ namespace Axis.Host
                     double value = Nominal(d);
                     return value.ToString("0.####",CultureInfo.InvariantCulture);
                 }));
+                var notes=(DBDictionary)tr.GetObject(doc.Database.NamedObjectsDictionaryId,OpenMode.ForRead);
+                foreach(DBDictionaryEntry item in notes)
+                    if(item.Key.StartsWith("AXIS_REVIEW",StringComparison.Ordinal))
+                        using(var data=((Xrecord)tr.GetObject(item.Value,OpenMode.ForRead)).Data)
+                            doc.Editor.WriteMessage("\nAXIS_ENGINEERING "+data.AsArray()[0].Value);
                 doc.Editor.WriteMessage($"\nAXIS_CHECK dimensions={dims.Count} measured_mm=[{values}]");
                 var linked=dims.Select(d=>new {Dim=d, Tags=Metadata(d)}).Where(p=>p.Tags.Length>=4).ToList();
                 int mismatches=linked.Count(p=>Math.Abs(Convert.ToDouble(p.Tags[3].Value)-Nominal(p.Dim))>.0002);
