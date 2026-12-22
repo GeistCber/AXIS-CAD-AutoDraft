@@ -90,11 +90,14 @@ class Sheet:
         self.quality={}
         self.notes={}
         self.views=[]
+        self.relations=[]
         self.plan=[]
         self.rows=[]
         self.datum={}
         if self.marked and self.options.get("mode","classic")!="classic" and "features" in data:
             from .detail import engineering
+            from .relations import relationships
+            self.relations=relationships(data)
             engineering(self,self.options)
         for i,page in enumerate(self.pages,1):
             page.finish(i,len(self.pages))

@@ -146,7 +146,7 @@ def candidates(data,groups,origin,method="mixed"):
             i,j=p["long"],p["short"]
             for axis,role in ((i,"长"),(j,"厚" if name=="加强筋" else "宽")):
                 span(f,name+role,axis,p["lo"][axis],p["hi"][axis],o,view=f["view"],category="定形")
-            span(f,name+("高" if p["sign"]<0 and name=="矩形凸台" else "深"),k,o[k],o[k]+p["sign"]*p["depth"])
+            span(f,name+("高" if name=="矩形凸台" else "深"),k,o[k],o[k]+p["sign"]*p["depth"])
             if p["radius"]:
                 circular(f,"端部半径",moved(o,i,p["hi"][i]-p["radius"]),p["radius"],0 if i==a else math.pi/2,True)
             for axis in (i,j):

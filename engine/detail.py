@@ -17,21 +17,6 @@ class Additional(Page):
             self.line("FRAME",(8,y),(412,y))
 
 
-def table_pages(book,rows):
-    for n in range(0,len(rows),23):
-        page=Additional(book,[])
-        book.pages.append(page)
-        page.text(37,16,"/   孔位坐标表     "+book.datum["name"],3.5)
-        head=["孔号","特征","X / mm","Y / mm","直径 / mm","Z 上界（中心系）"]
-        for i,row in enumerate([None]+rows[n:n+23]):
-            y=35+i*9.3
-            if i%2==0:
-                page.box(17,y-4.5,375,9,"PANEL")
-            vals=head if not row else [row["group"]+"."+str(row["n"]),row["fid"],*[fmt(row[k]) for k in ("x","y","dia","z")]]
-            if row:
-                row.update(page=len(book.pages),location=[60,y])
-            for j,value in enumerate(vals):
-                page.text(25+j*60,y,value,3.65,"INK" if not row else "DIM",bold=not row)
 
 
 def partitions(dims):
@@ -161,12 +146,28 @@ def engineering(book,opts):
     from .schedule import choose,distribute
     book.datum=datums(data,opts)
     items,rows=candidates(data,book.groups,book.datum["origin"],opts.get("method","mixed"))
+    from .indexes import index_pages,coordinate_rows,review_pages
+    tabled=coordinate_rows(data,rows,book.datum["origin"],book.groups,opts.get("method","mixed"))
     book.rows=rows
+    if tabled and opts.get("method","mixed")=="mixed":
+        # Individual positions and diameters are fully enumerated in the axis-aware table.
+        items=[d for d in items if d["fid"] not in tabled or d["category"] not in ("定位","定形")]
     book.plan=choose(book,items,opts)
     for i,d in enumerate(book.plan):
         d["sequence"]=i+1
-    budget={"compact":4,"standard":10,"detail":36}.get(opts.get("mode"),10)
-    batches=distribute(partitions(book.plan),budget)
+    adaptive=min(20,10+len(book.plan)//12)
+    budget={"compact":4,"standard":adaptive,"detail":max(36,min(64,adaptive*3))}.get(opts.get("mode"),10)
+    groups=list(partitions(book.plan))
+    batches=distribute(groups,budget)
+    # A side bore has no diameter on the overview. Reserve a separate cell when
+    # its callout would otherwise fall outside the normal page budget.
+    if opts.get("mode")!="compact":
+        reserved={"侧孔孔径","孔段直径"}
+        placed={d["id"] for _,batch in batches for d in batch}
+        for view,batch in groups:
+            required=[d for d in batch if d["label"] in reserved and d["id"] not in placed]
+            if required:
+                batches.append((view,required))
     book.deferred=[d for d in book.plan if all(d not in batch for _,batch in batches)]
     book.plan=[d for _,batch in batches for d in batch]
     names={"top":"主视","front":"正投影","side":"右视"}
@@ -224,8 +225,10 @@ def engineering(book,opts):
                 pg.text(x,y,"制图复核",4.2,"INK",bold=True)
                 pg.text(x,y+14,f"待排候选   {len(book.deferred)}     /    实体面   {data['faces']}",4,"DIM")
                 pg.text(x,y+26,"详见 engineering.json 的特征与几何关联记录。",3.4,"NOTE")
-    table_pages(book,rows)
+    index_pages(book,rows)
     from .projections import draw_projection
     draw_projection(book,opts)
     from .presentation import supplement
     supplement(book,opts)
+    if opts.get("mode")!="compact" and opts.get("ledger",True):
+        review_pages(book)

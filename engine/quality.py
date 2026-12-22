@@ -175,6 +175,7 @@ def inspect(book):
             missing.update(d["refs"])
     for r in book.rows:
         drawn[r["fid"]].append("坐标表")
+        drawn[r["source"]].extend(["孔径","坐标表","孔段跨度"])
     for d in book.deferred+book.suppressed:
         why="手动隐藏" if d in book.suppressed else "待排"
         issue("missing","hidden" if why=="手动隐藏" else "deferred",why+" · "+d["label"],d)

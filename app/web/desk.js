@@ -60,7 +60,7 @@ async function load(sample,axis='auto'){
     await sleep(350)
   }
   busy('正在生成工程图','关联孔段与尺寸')
-  const q={key,axis,title:sample.title,code:sample.code,engineering:{mode:new URLSearchParams(location.search).has('learn')?'classic':'standard'},marked:true,centers:true,hidden:false}
+  const q={key,axis,title:sample.title,code:sample.code,engineering:{mode:new URLSearchParams(location.search).get('learn')==='1'||new URLSearchParams(location.search).get('mode')==='classic'?'classic':'standard'},marked:true,centers:true,hidden:false}
   const [preview,bin]=await Promise.all([request('preview',q),fetch('/api/mesh/'+key).then(r=>r.arrayBuffer())])
   if(token!==version)return
   if(review)endReview()
@@ -123,7 +123,10 @@ function render({meta:m,svg,extra=[]}){
   $('export').disabled=false
   position()
   select(active)
-  engineering(meta,params.engineering,{page:i=>{showPage(i);fit()},mesh:ids=>model?.highlight(ids),
+  engineering(meta,params.engineering,{source:source.id,
+    rank:()=>request('view-review',{key:params.key}),
+    orient:axis=>load({...source,title:params.title,code:params.code},axis).catch(report),
+    pmi:()=>request('pmi',{source:source.id}),page:i=>{showPage(i);fit()},mesh:ids=>model?.highlight(ids),
     apply:diff=>change({engineering:{...params.engineering,...diff}})})
 }
 function showPage(index){
@@ -330,7 +333,7 @@ $('close').onclick=()=>$('modal').close()
 $('settings').onclick=()=>{
   if(!meta)return
   modal('图纸设置','<form id="prefs"><label>零件名称<input id="title" required maxlength="20"></label><label>图纸编号<input id="code" required maxlength="16" pattern="[a-zA-Z0-9_.\\-]+"></label><label>主视方向<select id="axis">'+
-    ['auto','Z','-Z','Y','-Y','X','-X'].map(k=>'<option value="'+k+'">'+(k==='auto'?'自动 · 优先显示更多孔位':k)+'</option>').join('')+
+    ['auto','Z','-Z','Y','-Y','X','-X'].map(k=>'<option value="'+k+'">'+(k==='auto'?'自动 · 综合结构评分':k)+'</option>').join('')+
     '</select></label><div class="axisStats">'+(meta.choices||[]).map(c=>'<div class="'+(c.axis.replace('-','')===meta.axis.replace('-','')?'current':'')+'"><b>'+c.axis+' 向</b><span>'+c.positions+' 个孔位</span><small>'+c.segments+' 段 · '+c.groups+' 组</small></div>').join('')+'</div>'+
     '<p class="fine">同心孔段按一个孔位计数。按投影范围、安装面、孔系与轴向综合评分。更换方向将重置基准与人工标注，恢复全选。</p><button class="primary">更新图纸</button></form>')
   $('title').value=params.title;$('code').value=params.code;$('axis').value=params.axis
@@ -365,7 +368,7 @@ async function exportDrawings(){
     modal('已导出 '+(result.engineering?5:4)+' 个文件','<div class="receipt"><div><b>'+result.pages+'</b>页 '+result.paper+'</div><div><b>'+result.dims+'</b>可编辑尺寸</div><div><b>'+groups.length+'</b>入图孔组</div><div><b>'+total+'</b>孔段记录</div></div>'+
       '<p>DXF 按 1∶1 毫米输出。'+(total?'CSV 序号对应当前主视方向的逐孔复核顺序。':'本次未包含孔组，CSV 仅含表头。')+'</p><div class="files">'+
       [['sheet.dxf','DXF · 图纸'],['sheet.pdf','PDF · 审阅'],['sheet.svg','SVG · 矢量'],['holes.csv','CSV · 孔表'],...(result.engineering?[['engineering.json','JSON · 工程记录']]:[])].map(([file,title])=>'<a download href="/file/'+result.token+'/'+file+'">'+title+icon('download')+'</a>').join('')+
-      '</div><details class="destination"><summary>查看本机保存位置</summary><code id="folder"></code></details><p class="fine">AutoCAD 已加载插件时，在毫米模型空间执行 <code>AXISIN</code> 即可导入本次图纸。再次导出会更新导入目标。</p>')
+      '</div><details class="destination"><summary>查看本机保存位置</summary><code id="folder"></code></details><p class="fine">AutoCAD 已加载插件时，在毫米模型空间执行 <code>AXISIN</code> 即可导入本次图纸。使用 AXISPAGE 翻页、AXISLOCATE 查尺寸、AXISCHECK 核验，最后 AXISDWG 生成 DWG。再次导出会更新导入目标。</p>')
     $('folder').textContent=result.folder
     $('content').insertAdjacentHTML('beforeend','<p class="fine">执行 <code>AXISDWG</code> 可在同一目录另存原生 DWG，保留当前画布。</p>')
     $('status').textContent='导出完成'
@@ -384,7 +387,7 @@ $('export').onclick=()=>{
 $('help').onclick=()=>{
   modal('使用说明','<p><b>1　选择零件</b><br>从顶部切换样件，或拖入单实体 STEP / STP 文件。文件只保存到本机。自动比较各方向的平面、孔系、投影范围与主轴。在图纸设置中可查看分向统计、切换视向。</p><p><b>2　对照孔壁和尺寸</b><br>点孔段编号、孔壁或表格行，橙色显示关联位置。圆环为投影提示，可能包含背面特征。剖切滑杆仅影响模型，图纸 A–A 固定通过基准点。</p><p><b>3　复核图纸</b><br>滚轮放大，拖动平移，双击局部查看。只对当前视向平行的内圆柱段分组。孔段跨度不等于钻深。斜孔、孔口和公差请人工确认。</p><p><b>4　导出</b><br>全部已选孔段将按容量自动分页，PDF 逐页打印，DXF 并排显示。CSV 按主视包围盒中心计坐标，角度从 +X 逆时针起算。图纸为审阅稿。</p>'+
     (meta?'<p class="fine">本次未归入孔表的候选含 '+meta.off+' 个非轴向内圆柱面及 '+meta.partial+' 组未闭合柱面。面数不等于孔数。</p>':'')+
-    (new URLSearchParams(location.search).get('learn')==='1'?'':'<a href="/?learn=1" target="_blank" rel="noopener">在新标签页打开 20 步实操练习 ↗</a>'))
+    (new URLSearchParams(location.search).get('learn')==='1'?'':'<a href="/?learn=1" target="_blank" rel="noopener">孔系实操 · 20 步 ↗</a>　<a href="/?sample=ax&learn=2" target="_blank" rel="noopener">机械制图实操 ↗</a>'))
 }
 function list(){
   $('samples').replaceChildren(...samples.map(s=>new Option(s.file+'　/　'+s.title,s.id)))
@@ -415,7 +418,8 @@ $('export').disabled=true
 request('info').then(r=>{
   samples=r.samples
   list()
-  const start=new URLSearchParams(location.search).get('sample')||'large'
+  const urlParams=new URLSearchParams(location.search)
+  const start=urlParams.get('sample')||(urlParams.get('learn')==='1'?'large':'ax')
   return load(samples.find(s=>s.id===start)||samples[0])
 }).catch(e=>{busy();notice(e.message)})
 

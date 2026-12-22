@@ -65,14 +65,21 @@ def worker(path,key,axis):
         stage("无法启动几何内核，请检查运行环境",error=True)
 
 
-def prepare(source,axis):
-    if axis not in AXES:
-        raise ValueError("请选择主视方向")
+def source_path(source):
+    if not isinstance(source,str):
+        raise ValueError("模型来源无效")
     path=next((ROOT/"samples"/s["file"] for s in SAMPLES if s["id"]==source),None)
     if path is None and re.fullmatch("[0-9a-f]{32}",source):
         path=UPLOAD/(source+".step")
     if not path or not path.is_file():
         raise ValueError("模型不存在")
+    return path
+
+
+def prepare(source,axis):
+    if axis not in AXES:
+        raise ValueError("请选择主视方向")
+    path=source_path(source)
     sha=hashlib.sha256(ENGINE_ID+axis.encode())
     with path.open("rb") as stream:
         while block:=stream.read(1024*1024):
@@ -179,12 +186,27 @@ class Handler(BaseHTTPRequestHandler):
                     dest.write_bytes(raw)
             return self.send({"source":source})
         q=json.loads(raw)
+        if path=="/api/view-review":
+            from app.view_review import review
+            data=json.loads((ready(q["key"])/"part.json").read_bytes())
+            return self.send({"scores":review(data)})
+        if path=="/api/pmi":
+            src=source_path(q["source"])
+            try:
+                result=subprocess.run([sys.executable,"-m","app.pmi",str(src)],cwd=ROOT,
+                    capture_output=True,timeout=120,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                record=next((line[9:] for line in result.stdout.splitlines() if line.startswith(b"AXIS_PMI ")),None)
+                if result.returncode or not record:
+                    raise ValueError("无法可靠读取语义 PMI，请人工核对源图")
+                return self.send(json.loads(record))
+            except subprocess.TimeoutExpired:
+                raise ValueError("语义 PMI 读取超时，请人工核对")
         if path=="/api/prepare":
             return self.send({"key":prepare(q["source"],q["axis"])})
         if path=="/api/preview":
             sheet=sheet_for(q)
             meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology","cuts","extraViews")}
-            meta.update(overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
+            meta.update(relationships=sheet.relations,overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
                         factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
                         cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
                         deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
