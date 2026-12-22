@@ -35,7 +35,7 @@ SAMPLES=[dict(id=k,file=f,title=t,code=c) for k,f,t,c in [
     ("large","gt.step","九向径向壳体","GT-901"),
     ("small","gt (1).step","多向散热孔座","GT-302")] if (ROOT/"samples"/f).exists()]
 AXES=["auto","X","-X","Y","-Y","Z","-Z"]
-ENGINE_ID=hashlib.sha256(b"".join((ROOT/"engine"/f).read_bytes() for f in ("geometry.py","features.py"))).digest()
+ENGINE_ID=hashlib.sha256(b"".join((ROOT/"engine"/f).read_bytes() for f in sorted(p.name for p in (ROOT/"engine").glob("*.py")))).digest()
 jobs={}
 workers=concurrent.futures.ThreadPoolExecutor(max_workers=1)
 lock=threading.Lock()
@@ -104,7 +104,7 @@ def sheet_for(query):
     code=re.sub("[^a-zA-Z0-9._-]","",str(query["code"]))[:16].strip(".")
     if not code or not title:
         raise ValueError("请填写零件名称与图号，图号使用字母、数字、短横或下划线")
-    sheet=Sheet(data,title,code,ids,bool(query.get("hidden")),bool(query.get("marked",True)),bool(query.get("centers",True)))
+    sheet=Sheet(data,title,code,ids,bool(query.get("hidden")),bool(query.get("marked",True)),bool(query.get("centers",True)),query.get("engineering"))
     return sheet
 
 
@@ -183,8 +183,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"key":prepare(q["source"],q["axis"])})
         if path=="/api/preview":
             sheet=sheet_for(q)
-            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","section")}
-            meta.update(cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
+            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology")}
+            meta.update(plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})
