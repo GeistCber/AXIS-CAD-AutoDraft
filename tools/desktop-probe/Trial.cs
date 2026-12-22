@@ -1,0 +1,169 @@
+// Desktop-only verification. The regular production plug-in does not reference this assembly.
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Drawing.Imaging;
+using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
+using Autodesk.AutoCAD.Geometry;
+using Autodesk.AutoCAD.Runtime;
+using App=Autodesk.AutoCAD.ApplicationServices.Core.Application;
+using Axis.Host;
+
+[assembly: CommandClass(typeof(Axis.Probe.Trial))]
+namespace Axis.Probe
+{
+    public class Trial
+    {
+        static string Root => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location),@"..\.."));
+        static string Out => Path.Combine(Root,"out");
+        static string Report => Path.Combine(Root,"live.tsv");
+        static void Record(string line) => File.AppendAllText(Report,line+Environment.NewLine,Encoding.UTF8);
+
+        static void Snapshot(Document doc,string folder,string name)
+        {
+            doc.Editor.Regen();
+            doc.Editor.UpdateScreen();
+            try
+            {
+                using(var preview=doc.CapturePreviewImage(2160,1440))
+                    preview.Save(Path.Combine(folder,name+".png"),ImageFormat.Png);
+            }
+            catch(System.Exception e) { Record("preview_error\t"+name+"\t"+e.Message); }
+        }
+
+        static double ReadValue(Dimension d)
+        {
+            var v=d.Measurement;
+            if(d is Point3AngularDimension || d is LineAngularDimension2) v=v*180/Math.PI;
+            return d is OrdinateDimension?Math.Abs(v):v;
+        }
+
+        static void Verify(Document doc,string folder,string phase,int expected)
+        {
+            if(App.DocumentManager.MdiActiveDocument!=doc) throw new InvalidOperationException("Document changed");
+            var db=doc.Database;
+            var editor=doc.Editor;
+            if(db.Insunits!=UnitsValue.Millimeters) throw new InvalidDataException("Units");
+            using(var tx=db.TransactionManager.StartTransaction())
+            {
+                var space=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db),OpenMode.ForRead);
+                var dims=space.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<Dimension>()
+                              .Where(d=>d.Layer=="AX_DIM").ToArray();
+                if(dims.Length!=expected) throw new InvalidDataException("Missing dimension objects "+dims.Length+"/"+expected);
+                Dimension picked=null;
+                string source="";
+                double error=0;
+                foreach(var dim in dims)
+                {
+                    if(!dim.Visible || dim.DimBlockId.IsNull) throw new InvalidDataException("Dimension hidden");
+                    var block=(BlockTableRecord)tx.GetObject(dim.DimBlockId,OpenMode.ForRead);
+                    var members=block.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).OfType<Entity>().Where(e=>e.Visible).ToList();
+                    if(!members.Any(e=>e is MText || e is DBText) || !members.Any(e=>e is Curve))
+                        throw new InvalidDataException("Missing visible label or geometry");
+                    using(var tags=dim.GetXDataForApplication("AXIS"))
+                    {
+                        if(tags==null) throw new InvalidDataException("No feature link");
+                        var data=tags.AsArray();
+                        var id=data[1].Value.ToString();
+                        tx.GetObject(dim.ObjectId,OpenMode.ForWrite);
+                        error=Math.Max(error,Math.Abs(ReadValue(dim)-Convert.ToDouble(data[3].Value)));
+                        if(picked==null || (!source.StartsWith("D") && id.StartsWith("D")))
+                        {picked=dim;source=id+"/"+data[2].Value;}
+                    }
+                }
+                if(error>.0002) throw new InvalidDataException("Measurement differs by "+error);
+                var bounds=picked.GeometricExtents;
+                var center=bounds.MinPoint+(bounds.MaxPoint-bounds.MinPoint)*.5;
+                using(var view=editor.GetCurrentView())
+                {
+                    double aspect=view.Width/view.Height;
+                    view.Height=Math.Max(55*Math.Max(.1,picked.Dimscale),
+                        Math.Max((bounds.MaxPoint.X-bounds.MinPoint.X)/aspect,bounds.MaxPoint.Y-bounds.MinPoint.Y)*2);
+                    view.Width=view.Height*aspect;
+                    view.ViewDirection=Vector3d.ZAxis;
+                    view.ViewTwist=0;
+                    view.Target=Point3d.Origin;
+                    view.CenterPoint=new Point2d(center.X,center.Y);
+                    editor.SetCurrentView(view);
+                }
+                editor.SetImpliedSelection(new[]{picked.ObjectId});
+                var selected=editor.SelectImplied();
+                bool live=selected.Status==PromptStatus.OK && selected.Value.GetObjectIds().Contains(picked.ObjectId);
+                Record(string.Join("\t",Path.GetFileName(folder),phase,dims.Length,source,picked.GetType().Name,picked.Handle,
+                    ReadValue(picked).ToString("0.######",CultureInfo.InvariantCulture),
+                    error.ToString("0.########",CultureInfo.InvariantCulture),live,doc.Name));
+                if(!live) throw new InvalidDataException("Native selection unavailable");
+                tx.Commit();
+            }
+            Snapshot(doc,folder,phase+"-detail");
+        }
+
+        [CommandMethod("AXISRUNTEST",CommandFlags.Session)]
+        public void Run()
+        {
+            string env=Environment.GetEnvironmentVariable("AXIS_PROBE");
+            var docs=App.DocumentManager;
+            if(env==null || !String.Equals(Root.TrimEnd('\\'),Path.GetFullPath(env).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+               || !File.Exists(Path.Combine(Root,"cases.tsv")) || File.Exists(Report)) return;
+            var host=new Commands();
+            try
+            {
+                Record("AutoCAD desktop\t"+App.Version+"\t"+System.Diagnostics.Process.GetCurrentProcess().Id);
+                foreach(var line in File.ReadAllLines(Path.Combine(Root,"cases.tsv")))
+                {
+                    var parts=line.Trim().Split('\t');
+                    if(parts.Length!=2 || !System.Text.RegularExpressions.Regex.IsMatch(parts[0],"^[A-Za-z0-9-]+$"))
+                        throw new InvalidDataException("Unexpected test ID");
+                    string folder=Path.Combine(Out,parts[0]);
+                    int count=int.Parse(parts[1]);
+                    string source=Path.Combine(folder,"sheet.dxf");
+                    string dwg=Path.Combine(folder,"sheet.dwg");
+                    if(!File.Exists(source) || File.Exists(dwg)) throw new InvalidDataException("Source or output path");
+                    File.Copy(source,Path.Combine(Out,"latest.dxf"),true);
+                    var doc=docs.Add(Path.Combine(Root,"blank.dwt"));
+                    docs.MdiActiveDocument=doc;
+                    using(doc.LockDocument())
+                    {
+                        host.Import();
+                        Snapshot(doc,folder,"immediate");
+                        Verify(doc,folder,"import",count);
+                        host.Check();
+                        host.WriteDrawing();
+                    }
+                    if(!File.Exists(dwg)) throw new InvalidDataException("No DWG "+parts[0]);
+                    // Only the untitled document just created by this loop is disposable.
+                    if(docs.MdiActiveDocument!=doc) throw new InvalidOperationException("Selection changed");
+                    doc.CloseAndDiscard();
+                    if(File.Exists(Path.Combine(folder,"keep")))
+                    {
+                        // Retain the original output and open an identical, human-readable tab.
+                        var named=Path.Combine(folder,"AXIS-"+parts[0]+".dwg");
+                        File.Copy(dwg,named,false);
+                        dwg=named;
+                    }
+                    var reopened=docs.Open(dwg,false);
+                    docs.MdiActiveDocument=reopened;
+                    using(reopened.LockDocument())
+                    {
+                        Snapshot(reopened,folder,"opened");
+                        Verify(reopened,folder,"reopen",count);
+                    }
+                    if(!File.Exists(Path.Combine(folder,"keep")) && docs.MdiActiveDocument==reopened)
+                        reopened.CloseAndDiscard();
+                }
+                Record("DONE");
+                docs.MdiActiveDocument.Editor.WriteMessage("\nAXIS_DESKTOP_VERIFIED\n");
+            }
+            catch(System.Exception e)
+            {
+                Record("FAILED\t"+e);
+                docs.MdiActiveDocument.Editor.WriteMessage("\nAXIS_DESKTOP_ERROR "+e.Message+"\n");
+            }
+        }
+    }
+}
