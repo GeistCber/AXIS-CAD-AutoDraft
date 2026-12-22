@@ -1,5 +1,7 @@
 # AXIS 版本记录
 
+- V1.3.0 · v1.3.0-intelligent-dimensioning。提供基准与坐标选择、候选管理、尺寸链、图纸检查、图幅、辅助视图、技术要求和 AXISLOCATE。见 [V1.3 验证](docs/测试报告/V1.3.md)。
+
 - V1.2.0 · v1.2.0-mechanical-features。增加槽腔、凸台与薄壁识别、特征树、附加投影、剖面和闭合原生填充。见 [V1.2 验证](docs/测试报告/V1.2.md)。
 
 - V1.1.0 · v1.1.0-basic-dimensioning。增加孔位置、孔距、轴段、壁厚、角度、圆角与孔深，保存原生尺寸及来源。见 [V1.1 验证](docs/测试报告/V1.1.md)。

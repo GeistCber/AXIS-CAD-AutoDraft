@@ -3,7 +3,10 @@ import math
 from collections import defaultdict
 from itertools import combinations
 
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve
+from OCP.BRep import BRep_Tool
+from OCP.TopoDS import TopoDS
+from OCP.GeomAbs import GeomAbs_Line
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp
 from OCP.Bnd import Bnd_Box
@@ -96,8 +99,12 @@ def graph(faces):
             links.append([i,j,e,rel])
     for f in records:
         f["adj"]=sorted(set(f["adj"]))
-    return dict(edges=edges.Extent(),faces=records,links=links,
-                endpoints=[indices(edges.FindKey(i+1),TopAbs_VERTEX,vertices) for i in range(edges.Extent())],
+    endpoints=[indices(edges.FindKey(i+1),TopAbs_VERTEX,vertices) for i in range(edges.Extent())]
+    points=[vec(BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertices.FindKey(i+1))).Coord()) for i in range(vertices.Extent())]
+    straight=[i for i,ids in enumerate(endpoints) if len(ids)==2 and
+              BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(i+1))).GetType()==GeomAbs_Line]
+    return dict(edges=edges.Extent(),faces=records,links=links,points=points,straight=straight,
+                endpoints=endpoints,
                 vertexCount=vertices.Extent())
 
 

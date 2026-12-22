@@ -44,7 +44,9 @@ def score(candidates,faces,size):
         rotation=(2.7 if peak!=k else -3.0) if shaft else (.65 if peak==k else 0)
         density=math.log1p(profiles[k])/max(1,math.log1p(sum(profiles.values())))
         silhouette=normals[k]/max(sum(normals),.01)
-        score=main*1.25+flat*.55+holes+rotation+.35*silhouette+density*.25
+        # Preserve the most informative hole direction unless there is strong axial evidence.
+        retention=1.15 if c["positions"] and c["positions"]==max(q["positions"] for q in candidates) else 0
+        score=retention+main*1.25+flat*.55+holes+rotation+.35*silhouette+density*.25
         c.update(score=round(float(score),4),support=round(float(flat),4),envelope=round(float(main),4),
                  rotation=rotation,profile=round(density,3),family=family)
     return max(candidates,key=lambda c:(c["score"],-c["thickness"]))

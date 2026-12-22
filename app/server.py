@@ -119,7 +119,7 @@ def save(sheet):
         swap=OUT/("."+token+".dxf")
         shutil.copyfile(dest/"sheet.dxf",swap)
         os.replace(swap,OUT/"latest.dxf")
-    return {"token":token,"folder":str(dest),"dims":len(sheet.dims),"pages":len(sheet.pages)}
+    return {"token":token,"folder":str(dest),"dims":len(sheet.dims),"pages":len(sheet.pages),"paper":sheet.paper,"engineering":bool(sheet.quality)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/mesh/"):
             folder=ready(path.split("/")[-1])
             return self.send((folder/"part.bin").read_bytes(),"application/octet-stream")
-        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv)",path)
+        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv|engineering\.json)",path)
         if m:
             folder,name=m.groups()
             return self.send((OUT/folder/name).read_bytes(),"application/octet-stream",folder+"."+name.split(".")[1])
@@ -184,9 +184,10 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/preview":
             sheet=sheet_for(q)
             meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology","cuts","extraViews")}
-            meta.update(factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
+            meta.update(overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
+                        factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
                         cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
-                        deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
+                        deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})

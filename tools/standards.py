@@ -59,6 +59,13 @@ def solids():
     yield "sleeve",cut(rod(20,36),rod(12,38,z=-1))
     plate=box(80,60,20)
     yield "counter",cut(cut(plate,rod(4,22,23,19,-1)),rod(8,7,23,19,14))
+    yield "diagonal",cut(cut(plate,rod(4,22,15,15,-1)),rod(4,22,45,55,-1))
+    dense=box(148,90,10)
+    for x in (12,36,60,84,108,132):
+        for y in (15,45,75):
+            dense=cut(dense,rod(3,12,x,y,-1))
+    yield "dense",dense
+    yield "groove",cut(plate,box(52,11,11,12,8,10))
     yield "blind",cut(plate,rod(5,13,24,16,8))
     yield "sink",cut(cut(plate,rod(4,22,27,18,-1)),BRepPrimAPI_MakeCone(frame(27,18,16,Z),4,9,5).Shape())
     slot=merge(merge(box(32,12,9,20,23,12),rod(6,9,20,29,12)),rod(6,9,52,29,12))
