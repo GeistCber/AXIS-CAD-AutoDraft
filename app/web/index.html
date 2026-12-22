@@ -6,6 +6,7 @@
 <title>AXIS 轴线 · STEP 工程图工作台</title>
 <link rel="stylesheet" href="/desk.css">
 <link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="engineering.css">
 </head>
 <body>
 <header>
@@ -31,11 +32,13 @@
       <div class="sliceBar" hidden><span>Y</span><input type="range" id="plane" min="-49" max="49" step=".1" aria-label="剖切位置"><output id="depth"></output></div>
       <div class="hint" id="hint"><i data-icon="mouse"></i>拖动旋转　滚轮缩放</div>
     </div>
-    <aside>
+    <nav id="engNav" hidden aria-label="工程出图"><button data-tab="classic" class="on">孔系</button><button data-tab="tree">机械特征</button><button data-tab="views">视图</button><button data-tab="rules">出图</button><button data-tab="dims">尺寸</button><button data-tab="qa">质检</button><button data-tab="guide">实操</button></nav>
+    <aside id="classicPanel">
       <div class="featureHead"><h2>孔段索引 <em id="num"></em></h2><span id="included"></span><button id="manage">选择标注<i data-icon="right"></i></button></div>
       <div id="tabs"></div>
       <div id="info"></div>
     </aside>
+    <div id="engPanel" hidden></div>
   </section>
   <section class="drawing">
     <div class="bar">

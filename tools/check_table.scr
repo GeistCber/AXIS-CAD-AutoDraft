@@ -1,0 +1,7 @@
+(command "_.NETLOAD" (getenv "AXIS_DLL"))
+AXISIN
+AXISTABLE
+AXISCHECK
+(princ (list "AXIS_NATIVE_TABLE" (sslength (ssget "_X" '((0 . "ACAD_TABLE"))))))
+_.QUIT
+_Yes

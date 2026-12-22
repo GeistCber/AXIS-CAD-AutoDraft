@@ -99,6 +99,24 @@ namespace Axis.Host
                 mark.Points=new PointF[n+(path.Closed?1:0)];
                 for (int i=0;i<mark.Points.Length;i++) mark.Points[i]=At(path.GetPoint3dAt(i%n));
             }
+            else if (ent is Hatch fill)
+            {
+                var fragments=new DBObjectCollection();
+                fill.Explode(fragments);
+                foreach (DBObject obj in fragments)
+                {
+                    using (obj)
+                        if (obj is Entity part) Add(part,fill.Layer,delta);
+                }
+                return;
+            }
+            else if (ent is Arc arc)
+            {
+                int steps=Math.Max(8,(int)Math.Ceiling(arc.TotalAngle*32));
+                mark.Points=new PointF[steps+1];
+                for (int i=0;i<=steps;i++) mark.Points[i]=At(arc.GetPointAtParameter(
+                    arc.StartParam+(arc.EndParam-arc.StartParam)*i/steps));
+            }
             else if (ent is Circle circle)
             {
                 mark.Points=new[]{At(circle.Center)};

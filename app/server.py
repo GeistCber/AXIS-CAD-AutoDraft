@@ -35,7 +35,7 @@ SAMPLES=[dict(id=k,file=f,title=t,code=c) for k,f,t,c in [
     ("large","gt.step","九向径向壳体","GT-901"),
     ("small","gt (1).step","多向散热孔座","GT-302")] if (ROOT/"samples"/f).exists()]
 AXES=["auto","X","-X","Y","-Y","Z","-Z"]
-ENGINE_ID=hashlib.sha256(b"".join((ROOT/"engine"/f).read_bytes() for f in ("geometry.py","features.py"))).digest()
+ENGINE_ID=hashlib.sha256(b"".join((ROOT/"engine"/f).read_bytes() for f in sorted(p.name for p in (ROOT/"engine").glob("*.py")))).digest()
 jobs={}
 workers=concurrent.futures.ThreadPoolExecutor(max_workers=1)
 lock=threading.Lock()
@@ -65,14 +65,21 @@ def worker(path,key,axis):
         stage("无法启动几何内核，请检查运行环境",error=True)
 
 
-def prepare(source,axis):
-    if axis not in AXES:
-        raise ValueError("请选择主视方向")
+def source_path(source):
+    if not isinstance(source,str):
+        raise ValueError("模型来源无效")
     path=next((ROOT/"samples"/s["file"] for s in SAMPLES if s["id"]==source),None)
     if path is None and re.fullmatch("[0-9a-f]{32}",source):
         path=UPLOAD/(source+".step")
     if not path or not path.is_file():
         raise ValueError("模型不存在")
+    return path
+
+
+def prepare(source,axis):
+    if axis not in AXES:
+        raise ValueError("请选择主视方向")
+    path=source_path(source)
     sha=hashlib.sha256(ENGINE_ID+axis.encode())
     with path.open("rb") as stream:
         while block:=stream.read(1024*1024):
@@ -104,7 +111,7 @@ def sheet_for(query):
     code=re.sub("[^a-zA-Z0-9._-]","",str(query["code"]))[:16].strip(".")
     if not code or not title:
         raise ValueError("请填写零件名称与图号，图号使用字母、数字、短横或下划线")
-    sheet=Sheet(data,title,code,ids,bool(query.get("hidden")),bool(query.get("marked",True)),bool(query.get("centers",True)))
+    sheet=Sheet(data,title,code,ids,bool(query.get("hidden")),bool(query.get("marked",True)),bool(query.get("centers",True)),query.get("engineering"))
     return sheet
 
 
@@ -119,7 +126,7 @@ def save(sheet):
         swap=OUT/("."+token+".dxf")
         shutil.copyfile(dest/"sheet.dxf",swap)
         os.replace(swap,OUT/"latest.dxf")
-    return {"token":token,"folder":str(dest),"dims":len(sheet.dims),"pages":len(sheet.pages)}
+    return {"token":token,"folder":str(dest),"dims":len(sheet.dims),"pages":len(sheet.pages),"paper":sheet.paper,"engineering":bool(sheet.quality)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -155,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/mesh/"):
             folder=ready(path.split("/")[-1])
             return self.send((folder/"part.bin").read_bytes(),"application/octet-stream")
-        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv)",path)
+        m=re.fullmatch(r"/file/([a-zA-Z0-9_.-]+_\d{8}-\d{6}_[a-f0-9]{5})/(sheet\.(?:svg|pdf|dxf)|holes\.csv|engineering\.json)",path)
         if m:
             folder,name=m.groups()
             return self.send((OUT/folder/name).read_bytes(),"application/octet-stream",folder+"."+name.split(".")[1])
@@ -179,12 +186,31 @@ class Handler(BaseHTTPRequestHandler):
                     dest.write_bytes(raw)
             return self.send({"source":source})
         q=json.loads(raw)
+        if path=="/api/view-review":
+            from app.view_review import review
+            data=json.loads((ready(q["key"])/"part.json").read_bytes())
+            return self.send({"scores":review(data)})
+        if path=="/api/pmi":
+            src=source_path(q["source"])
+            try:
+                result=subprocess.run([sys.executable,"-m","app.pmi",str(src)],cwd=ROOT,
+                    capture_output=True,timeout=120,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                record=next((line[9:] for line in result.stdout.splitlines() if line.startswith(b"AXIS_PMI ")),None)
+                if result.returncode or not record:
+                    raise ValueError("无法可靠读取语义 PMI，请人工核对源图")
+                return self.send(json.loads(record))
+            except subprocess.TimeoutExpired:
+                raise ValueError("语义 PMI 读取超时，请人工核对")
         if path=="/api/prepare":
             return self.send({"key":prepare(q["source"],q["axis"])})
         if path=="/api/preview":
             sheet=sheet_for(q)
-            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","section")}
-            meta.update(cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
+            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology","cuts","extraViews")}
+            from app.view_review import recommend_paper
+            meta.update(recommendedSheet=recommend_paper(sheet.data),relationships=sheet.relations,overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
+                        factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
+                        cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
+                        deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})

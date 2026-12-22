@@ -1,0 +1,126 @@
+"""Analytic face graph in the centred, oriented, millimetre frame. Face indices match the mesh."""
+import math
+from collections import defaultdict
+from itertools import combinations
+
+from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve
+from OCP.BRep import BRep_Tool
+from OCP.TopoDS import TopoDS
+from OCP.GeomAbs import GeomAbs_Line
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepGProp import BRepGProp
+from OCP.Bnd import Bnd_Box
+from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Cone
+from OCP.GProp import GProp_GProps
+from OCP.TopAbs import TopAbs_REVERSED, TopAbs_EDGE, TopAbs_VERTEX
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopTools import TopTools_IndexedMapOfShape
+
+from .features import closed
+
+AXES = ((1,2),(0,2),(0,1))
+TOL = .001
+
+
+def rnd(v):
+    return round(float(v), 5)
+
+
+def vec(p):
+    return [rnd(v) for v in p]
+
+
+def dot(a,b):
+    return sum(x*y for x,y in zip(a,b))
+
+
+def cardinal(d):
+    return next((i for i,v in enumerate(d) if abs(v)>1-1e-9),None)
+
+
+def indices(shape,kind,table):
+    it=TopExp_Explorer(shape,kind)
+    found=set()
+    while it.More():
+        found.add(table.Add(it.Current())-1)
+        it.Next()
+    return sorted(found)
+
+
+def graph(faces):
+    records=[]
+    edges,vertices=TopTools_IndexedMapOfShape(),TopTools_IndexedMapOfShape()
+    owners=defaultdict(list)
+    for i,face in enumerate(faces):
+        for e in indices(face,TopAbs_EDGE,edges):
+            owners[e].append(i)
+        sf=BRepAdaptor_Surface(face)
+        rev=face.Orientation()==TopAbs_REVERSED
+        b=Bnd_Box()
+        BRepBndLib.AddOptimal_s(face,b,False,False)
+        p=GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face,p)
+        rec=dict(id=i,lo=vec(b.Get()[:3]),hi=vec(b.Get()[3:]),area=rnd(p.Mass()),
+                 center=vec(p.CentreOfMass().Coord()),adj=[],axis=None,type="free")
+        if sf.GetType()==GeomAbs_Plane:
+            n=sf.Plane().Axis().Direction().Coord()
+            rec.update(type="plane",axis=cardinal(n),normal=vec([-v if rev else v for v in n]))
+        elif sf.GetType() in (GeomAbs_Cylinder,GeomAbs_Cone):
+            cyl=sf.GetType()==GeomAbs_Cylinder
+            obj=sf.Cylinder() if cyl else sf.Cone()
+            d=obj.Axis().Direction().Coord()
+            k=cardinal(d)
+            loc=obj.Location().Coord()
+            u,v=sf.FirstUParameter(),sf.LastUParameter()
+            rec.update(type="cylinder" if cyl else "cone",axis=k,inward=rev,
+                       origin=vec(loc),normal=vec(d),sweep=v-u)
+            if k is not None:
+                a,c=AXES[k]
+                t=sf.Value((u+v)/2,(sf.FirstVParameter()+sf.LastVParameter())/2).Coord()
+                phase=math.atan2(t[c]-loc[c],t[a]-loc[a])
+                rec.update(angle=phase-(v-u)/2,midAngle=phase)
+            if cyl:
+                rec.update(radius=rnd(obj.Radius()))
+            elif k is not None:
+                r=[abs(obj.RefRadius()+(z-loc[k])/d[k]*math.tan(obj.SemiAngle()))
+                   for z in (rec["lo"][k],rec["hi"][k])]
+                rec.update(radii=vec(r),half=rnd(math.degrees(abs(obj.SemiAngle()))))
+        records.append(rec)
+    links=[]
+    for e,pair in owners.items():
+        for i,j in combinations(pair,2):
+            a,b=records[i],records[j]
+            a["adj"].append(j)
+            b["adj"].append(i)
+            rel="shared"
+            if a["type"]==b["type"]=="plane":
+                dp=abs(dot(a["normal"],b["normal"]))
+                rel="normal" if dp<1e-5 else "parallel" if dp>.99999 else "inclined"
+            links.append([i,j,e,rel])
+    for f in records:
+        f["adj"]=sorted(set(f["adj"]))
+    endpoints=[indices(edges.FindKey(i+1),TopAbs_VERTEX,vertices) for i in range(edges.Extent())]
+    points=[vec(BRep_Tool.Pnt_s(TopoDS.Vertex_s(vertices.FindKey(i+1))).Coord()) for i in range(vertices.Extent())]
+    straight=[i for i,ids in enumerate(endpoints) if len(ids)==2 and
+              BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(i+1))).GetType()==GeomAbs_Line]
+    return dict(edges=edges.Extent(),faces=records,links=links,points=points,straight=straight,
+                endpoints=endpoints,
+                vertexCount=vertices.Extent())
+
+
+def cylinders(faces):
+    groups=defaultdict(list)
+    for f in faces:
+        if f["type"]!="cylinder" or f["axis"] is None:
+            continue
+        k=f["axis"]
+        x,y=AXES[k]
+        o=f["origin"]
+        groups[(k,o[x],o[y],f["radius"],f["inward"],f["lo"][k],f["hi"][k])].append(f)
+    for key,parts in groups.items():
+        k,x,y,r,internal,lo,hi=key
+        center=[0.,0.,0.]
+        center[AXES[k][0]],center[AXES[k][1]],center[k]=x,y,rnd((lo+hi)/2)
+        if hi-lo>TOL and r>TOL:
+            yield dict(axis=k,center=center,lo=lo,hi=hi,r=r,inside=internal,faces=[p["id"] for p in parts],
+                       full=closed([(p["angle"],p["sweep"]) for p in parts]))

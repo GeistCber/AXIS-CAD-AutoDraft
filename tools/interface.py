@@ -11,8 +11,9 @@ from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
 ART=Path(os.environ.get("AXIS_TEST_ART",ROOT/"docs"/"preview"))
+ART=Path(tempfile.mkdtemp(dir=ART,prefix="legacy-")) if os.environ.get("AXIS_TEST_ART") else ART
 ART.mkdir(exist_ok=True,parents=True)
-URL="http://127.0.0.1:"+os.environ.get("AXIS_PORT","18573")+"/"
+URL="http://127.0.0.1:"+os.environ.get("AXIS_PORT","18573")+"/?sample=large&mode=classic"
 parser=argparse.ArgumentParser()
 parser.add_argument("--film",action="store_true")
 config=parser.parse_args()

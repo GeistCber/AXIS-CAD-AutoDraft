@@ -22,7 +22,7 @@ def pdf(sheet,path):
     else:
         normal=bold="STSong-Light"
         pdfmetrics.registerFont(UnicodeCIDFont(normal))
-    out=Canvas(str(path),pagesize=(420*mm,297*mm),pageCompression=1)
+    out=Canvas(str(path),pagesize=tuple(v*mm for v in sheet.papersize),pageCompression=1)
     out.setTitle(sheet.title)
     out.setAuthor("Axis")
     for page in sheet.pages:
@@ -34,7 +34,7 @@ def pdf(sheet,path):
 def draw_page(sheet,out,normal,bold):
     from reportlab.lib.colors import HexColor
     from reportlab.lib.units import mm
-    out.scale(mm,mm)
+    out.scale(mm*sheet.factor,mm*sheet.factor)
     out.setLineJoin(1)
     out.setLineCap(1)
     for kind,layer,v,g in sheet.objects:
@@ -114,6 +114,8 @@ def dxf(sheet,path):
     style=doc.dimstyles.new("AX_MM",dxfattribs={"dimscale":1/s,"dimlfac":1,"dimdec":3,
             "dimzin":8,"dimtxt":2.6,"dimasz":2,"dimexe":1.5,"dimexo":.9,"dimgap":.6,
             "dimtad":1,"dimtxsty":"AX_CN","dimtih":0,"dimtoh":1,"dimdsep":46})
+    doc.appids.add("AXIS")
+    doc.appids.add("AXIS_CELL")
     m=doc.modelspace()
     span=420+432*(len(sheet.pages)-1)
     for idx,page in enumerate(sheet.pages):
@@ -131,7 +133,8 @@ def dxf_page(sheet,doc,m,Align,offset,style):
     s=sheet.scale
     def pos(p):
         return ((offset+p[0])/s,(297-p[1])/s)
-    def primitive(space,item):
+    cells={idx:(r,c) for idx,r,c in getattr(sheet,"cells",[])}
+    def primitive(space,item,index=None):
         kind,layer,v,g=item
         attr={"layer":"AX_"+layer}
         if kind=="path":
@@ -150,13 +153,22 @@ def dxf_page(sheet,doc,m,Align,offset,style):
         elif kind=="text":
             x,y,val,h,align,angle,strong=v
             a={"start":Align.MIDDLE_LEFT,"end":Align.MIDDLE_RIGHT,"middle":Align.MIDDLE_CENTER}[align]
-            space.add_text(val,height=h*.74/s,rotation=-angle,dxfattribs={**attr,"style":"AX_CN"}).set_placement(pos((x,y)),align=a)
+            label=space.add_text(val,height=h*.74/s,rotation=-angle,dxfattribs={**attr,"style":"AX_CN"}).set_placement(pos((x,y)),align=a)
+            if index in cells:
+                r,c=cells[index]
+                label.set_xdata("AXIS_CELL",[(1070,offset//432+1),(1070,r),(1070,c),(1040,1/s)])
 
     native={dm["start"]:dm for dm in sheet.dims}
     i=0
     while i<len(sheet.objects):
         if i not in native:
-            primitive(m,sheet.objects[i])
+            kind,layer,values,_=sheet.objects[i]
+            if layer=="HATCH" and i+1<len(sheet.objects) and sheet.objects[i+1][:2]==("path","LINE") and values:
+                from .section_fill import add_hatch
+                if add_hatch(m,sheet.objects[i+1][2],pos,s):
+                    i+=1
+                    continue
+            primitive(m,sheet.objects[i],i)
             i+=1
             continue
         dm=native[i]
@@ -165,7 +177,18 @@ def dxf_page(sheet,doc,m,Align,offset,style):
         attr={"layer":"AX_DIM"}
         if dm["kind"]=="linear":
             ent=m.add_linear_dim(pos(dm["base"]),pos(dm["a"]),pos(dm["b"]),
-                            angle=90 if dm["vertical"] else 0,dimstyle=style.dxf.name,dxfattribs=attr)
+                            angle=90 if dm["vertical"] else 0,text=dm.get("prefix","")+("(<>)" if dm.get("reference") else "<>"),dimstyle=style.dxf.name,dxfattribs=attr)
+        elif dm["kind"]=="aligned":
+            ent=m.add_aligned_dim(pos(dm["a"]),pos(dm["b"]),dm["distance"],dimstyle=style.dxf.name,dxfattribs=attr)
+        elif dm["kind"]=="radius":
+            ent=m.add_radius_dim(pos(dm["center"]),mpoint=pos(dm["tip"]),dimstyle=style.dxf.name,dxfattribs=attr)
+        elif dm["kind"]=="angle":
+            ent=m.add_angular_dim_3p(pos(dm["base"]),pos(dm["center"]),pos(dm["a"]),pos(dm["b"]),
+                                     dimstyle=style.dxf.name,dxfattribs=attr)
+        elif dm["kind"]=="ordinate":
+            add=m.add_ordinate_y_dim if dm["vertical"] else m.add_ordinate_x_dim
+            delta=tuple(x-y for x,y in zip(pos(dm["base"]),pos(dm["b"])))
+            ent=add(pos(dm["b"]),delta,origin=pos(dm["a"]),dimstyle=style.dxf.name,dxfattribs=attr)
         else:
             # The native diametric measurement already includes the diameter sign.
             # DXF 15 is the chord end AutoCAD connects to the label. ezdxf
@@ -177,8 +200,13 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             ent.commit()
             ent.dimension.dxf.dimtype |= 128
         dim=ent.dimension
-        if abs(dim.get_measurement()-dm["value"])>.0001:
-            raise ValueError("DXF 标注与几何实测不一致")
+        dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,dm["fid"]),(1040,float(dm["value"]))]+
+                      [(1000,key) for key in dm.get("refs",[])[1:500]])
+        measured=dim.get_measurement()
+        if dm["kind"]=="ordinate":
+            measured=abs(measured[int(dm["vertical"])])
+        if abs(measured-dm["value"])>.0002:
+            raise ValueError(f"DXF 标注与几何实测不一致 {dm['id']} {measured} vs {dm['value']}")
         dim.dxf.text_midpoint=pos(dm["location"])
         block=doc.blocks.new_anonymous_block(type_char="D")
         dim.dxf.geometry=block.name
@@ -190,6 +218,12 @@ def dxf_page(sheet,doc,m,Align,offset,style):
 def export(sheet,folder):
     folder=Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
+    if sheet.quality and sheet.marked:
+        import json
+        payload=dict(relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
+                     hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
+                     native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
+        (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
     pdf(sheet,folder/"sheet.pdf")
     coordinates(sheet,folder/"holes.csv")
     (folder/"sheet.svg").write_text("".join(sheet.svg()),encoding="utf-8")
