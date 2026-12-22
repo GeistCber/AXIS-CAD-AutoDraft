@@ -183,7 +183,8 @@ class Projection:
                         pg.objects.pop()
                         tx,ty=x+w/2+shift, y+h+10 if sign==1 else y-10
                         pg.line("DIM",dm["base"],(tx,ty-3*sign))
-                        pg.text(tx,ty,fmt(d["value"])+"°",3.5,"DIM","middle",bold=True)
+                        angle=fmt(d["value"])
+                        pg.text(tx,ty,("("+angle+"°)" if d.get("reference") else angle+"°"),3.5,"DIM","middle",bold=True)
                         dm["location"]=(tx,ty)
                         yield pg
 
@@ -330,13 +331,24 @@ def compose(book, batches):
                and not byid[d["fid"]]["review"] and not d["checkGeometry"] and d["value"]>=.05]
     def priority(d):
         related=any(d["fid"] in e["refs"] for e in initial)
-        return (d["label"].startswith("斜面"),d["label"].startswith("锥"),
+        return (d.get("repeatProposal",False),d["label"].startswith("斜面"),d["label"].startswith("锥"),
                 d["label"] not in ("壁厚","轴肩","盲孔深","沉孔深","倒角","倒角角","倒角投影"),
                 not related,d["priority"],d["fid"],-d["value"])
+    def slope_span(d):
+        # Opposite inclines may have the same projected base interval, yet
+        # distinct faces and angles. Offer both angles without merging them.
+        f=byid[d["fid"]]
+        if f["type"]!="斜面":
+            return None
+        face=book.data["topology"]["faces"][f["faces"][0]]
+        k=VIEWS[f["view"]][0]
+        return d["view"],face["lo"][k],face["hi"][k]
+    spans={slope_span(e) for e in initial if e["label"]=="斜面投影"}
     for d in sorted(remaining,key=priority):
         # Slopes on complex castings can be present by the hundred. Keep
         # related slope pairs together or use the keyed face schedule.
-        if d["label"].startswith("斜面") and not any(d["fid"] in e["refs"] for e in initial):
+        if (d["label"].startswith("斜面") and not any(d["fid"] in e["refs"] for e in initial)
+                and not (d["label"]=="斜面角" and slope_span(d) in spans)):
             continue
         place(d,pages*per_page)
     # Keep the baseline placements intact. Try another valid orthographic
@@ -357,6 +369,25 @@ def compose(book, batches):
         else:
             d["view"]=old
     plan=[d for cell in cells for d,_,_ in cell.items]
+    # Filling unused slots can close a dimensional chain. Refit any newly
+    # parenthesized reference using the same clearance tests as initial layout.
+    from .schedule import mark_dependencies
+    prior=set(book.chain)
+    mark_dependencies(book,[(None,plan)])
+    for cell in cells:
+        proj=cell.projection
+        for i,(d,src,old_shape) in enumerate(cell.items):
+            if not d.get("reference") or d["id"] in prior:
+                continue
+            for attempt in proj.trials(d):
+                shape=shapes(attempt)
+                if proj.clear(shape) and all(j==i or not incompatible(shape,v) for j,(_,_,v) in enumerate(cell.items)):
+                    cell.items[i]=(d,attempt,shape)
+                    break
+            else:
+                # Do not silently claim reference formatting if it did not fit.
+                d.update(reference=False,need="verify",reason="尺寸链可能闭合，参考括号空间不足，需手工调整")
+                book.chain.remove(d["id"])
     placed={d["id"] for d in plan}
     assert len(placed)==len(plan) and required<=placed
     book.deferred=[d for d in book.plan if d["id"] not in placed]

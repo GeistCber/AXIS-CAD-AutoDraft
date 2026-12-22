@@ -50,7 +50,7 @@ def graph(faces):
     from OCP.BRepAdaptor import BRepAdaptor_Surface,BRepAdaptor_Curve
     from OCP.BRep import BRep_Tool
     from OCP.TopoDS import TopoDS
-    from OCP.GeomAbs import GeomAbs_Line
+    from OCP.GeomAbs import GeomAbs_Line, GeomAbs_Circle
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepGProp import BRepGProp
     from OCP.Bnd import Bnd_Box
@@ -74,7 +74,10 @@ def graph(faces):
                  center=vec(p.CentreOfMass().Coord()),adj=[],axis=None,type="free")
         if sf.GetType()==GeomAbs_Plane:
             n=sf.Plane().Axis().Direction().Coord()
-            rec.update(type="plane",axis=cardinal(n),normal=vec([-v if rev else v for v in n]))
+            oriented=[-v if rev else v for v in n]
+            rec.update(type="plane",axis=cardinal(n),normal=vec(oriented))
+            if rec["axis"] is None and sum(abs(v)<1e-5 for v in oriented)==1:
+                rec.update(exactNormal=oriented,straightDirections=[])
         elif sf.GetType() in (GeomAbs_Cylinder,GeomAbs_Cone):
             cyl=sf.GetType()==GeomAbs_Cylinder
             obj=sf.Cylinder() if cyl else sf.Cone()
@@ -90,14 +93,44 @@ def graph(faces):
                 phase=math.atan2(t[c]-loc[c],t[a]-loc[a])
                 rec.update(angle=phase-(v-u)/2,midAngle=phase)
             if cyl:
-                rec.update(radius=rnd(obj.Radius()))
+                rec.update(radius=rnd(obj.Radius()),rims=[])
             elif k is not None:
                 r=[abs(obj.RefRadius()+(z-loc[k])/d[k]*math.tan(obj.SemiAngle()))
                    for z in (rec["lo"][k],rec["hi"][k])]
-                rec.update(radii=vec(r),half=rnd(math.degrees(abs(obj.SemiAngle()))))
+                rec.update(radii=vec(r),half=rnd(math.degrees(abs(obj.SemiAngle()))),rims=[])
         records.append(rec)
     links=[]
     for e,pair in owners.items():
+        # A shared circular edge is actual evidence of an opening, shoulder or
+        # cap. Face extrema alone also include trimmed/intersecting cylinders.
+        slopes=[records[i] for i in pair if "straightDirections" in records[i]]
+        walls=[records[i] for i in pair if "rims" in records[i] and records[i]["axis"] is not None]
+        if slopes or (walls and len(pair)==2):
+            curve=BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(e+1)))
+            if slopes and curve.GetType()==GeomAbs_Line:
+                for s in slopes:
+                    s["straightDirections"].append(dict(edge=e,unit=list(curve.Line().Direction().Coord())))
+            if walls and len(pair)==2 and curve.GetType()==GeomAbs_Circle:
+                circle=curve.Circle()
+                k=cardinal(circle.Axis().Direction().Coord())
+                c=circle.Location().Coord()
+                t,u=curve.FirstParameter(),curve.LastParameter()
+                p=curve.Value((t+u)/2).Coord()
+                for wall in walls:
+                    if k!=wall["axis"]:
+                        continue
+                    if wall["type"]=="cylinder":
+                        if abs(circle.Radius()-wall["radius"])>TOL:
+                            continue
+                    elif not any(abs(c[k]-wall[end][k])<TOL and abs(circle.Radius()-r)<TOL
+                                 for end,r in zip(("lo","hi"),wall["radii"])):
+                        continue
+                    a,b=AXES[k]
+                    if max(abs(wall["origin"][j]-c[j]) for j in (a,b))>TOL:
+                        continue
+                    other=next(i for i in pair if i!=wall["id"])
+                    phase=math.atan2(p[b]-c[b],p[a]-c[a])
+                    wall["rims"].append(dict(edge=e,neighbor=other,level=rnd(c[k]),angle=phase-(u-t)/2,sweep=u-t))
         for i,j in combinations(pair,2):
             a,b=records[i],records[j]
             a["adj"].append(j)

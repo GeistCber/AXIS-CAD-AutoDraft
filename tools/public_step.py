@@ -203,7 +203,9 @@ def host(row,args):
             shutil.copyfile(dest/"sheet.dxf",dx)
         proc=subprocess.run([str(args.acad),"/i",str(blank),"/s",str(ROOT/"tools"/"host.scr"),"/l","en-US"],
                     cwd=work,capture_output=True,timeout=70,creationflags=subprocess.CREATE_NO_WINDOW,
-                    env={**os.environ,"AXIS_DLL":plugin.as_posix(),"AXIS_TRACE_LEADERS":"1"})
+                    env={**os.environ,"AXIS_DLL":plugin.as_posix(),"AXIS_TRACE_LEADERS":"1","AXIS_TRACE_BREP":"1"})
+        if (work/"axis-native.tsv").exists():
+            shutil.copyfile(work/"axis-native.tsv",dest/"import-native.tsv")
         log=proc.stdout.decode("utf-16le","replace").replace("\r","")
         brief=[s.strip().split(" file=")[0] for s in log.splitlines() if s.startswith("AXIS_")]
         row["log"]=[s for s in brief if not s.startswith(("AXIS_EDGE ","AXIS_LABEL "))]

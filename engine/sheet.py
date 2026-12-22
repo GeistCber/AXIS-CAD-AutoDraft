@@ -105,12 +105,22 @@ class Sheet:
             page.finish(i,len(self.pages))
             for j,dm in enumerate(page.dims,1):
                 dm.setdefault("id",f"P{i}N{j}")
-                dm.setdefault("fid",next((f["id"] for f in data.get("features",[]) if dm.get("group") and f.get("group")==dm["group"]),"F0001"))
+                if "fid" not in dm:
+                    from .management import sources
+                    dm["refs"]=sources(self,dm)
+                    dm["fid"]=dm["refs"][0]
             self.dims.extend(page.dims)
-        if self.options.get("mode","classic")!="classic" and self.marked:
-            from .quality import inspect
+        standard=self.options.get("mode","classic")!="classic" and self.marked
+        if standard:
             from .management import register
             register(self)
+        if self.dims or standard:
+            from .management import mark_sections
+            from .witness import attach
+            mark_sections(self)
+            attach(self)
+        if standard:
+            from .quality import inspect
             self.quality=inspect(self)
 
     def svg(self):
@@ -257,10 +267,13 @@ class Page:
             # Anchor the extension lines to extrema, not to the bounding box corners.
             if plan and elev and not self.repeat:
                 self.dimension((ax-w/2,min(plan)[1]),(ax+w/2,max(plan)[1]),42)
+                self.dims[-1]["outlineAxis"]=0
                 self.dimension((min(plan,key=lambda p:p[1])[0],ay-h/2),
                                (max(plan,key=lambda p:p[1])[0],ay+h/2),23,True)
+                self.dims[-1]["outlineAxis"]=1
                 self.dimension((max(elev,key=lambda p:-p[1])[0],by-d/2),
                                (max(elev,key=lambda p:p[1])[0],by+d/2),400,True)
+                self.dims[-1]["outlineAxis"]=2
         if cut and self.marked and not self.repeat:
             # Only dimension coaxial sections with actual wall traces on both sides.
             spans=[]
@@ -271,7 +284,10 @@ class Page:
                 right=sx+(ox+g["dia"]/2)*s
                 y=sy-g["low"]*s
                 z=sy-g["high"]*s
-                if all(any(abs(a-x)<.005 and z-.01<=b<=y+.01 for a,b in cut) for x in (left,right)):
+                # A single vertex at a shoulder cannot prove that there is a
+                # cylindrical wall in the cutting plane. Require two axial traces.
+                from .witness import section_traces
+                if section_traces(data,g):
                     spans.append((g["dia"],left,right,y,z,g["id"]))
             if spans:
                 _,a,b,y,z,gid=max(spans)
@@ -395,9 +411,11 @@ class Page:
             if index in getattr(self,"register",{}):
                 rec,_=self.register[index]
                 attr+=f' data-fid="{rec["fid"]}" data-dim="{rec["id"]}"'
+                attr+=' data-faces="'+','.join(map(str,rec.get("witness",{}).get("faces",[])))+'"'
             if index in targets:
                 dm=targets[index]
                 attr+=f' data-fid="{dm["fid"]}" data-dim="{dm["id"]}"'
+                attr+=' data-faces="'+','.join(map(str,dm.get("witness",{}).get("faces",[])))+'"'
             color=COLORS[layer]
             style=f'stroke="{color}" stroke-width="{WIDTH[layer]}" fill="none"'
             if layer in DASH:

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AXIS · 标注审查台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 "Microsoft Yahei",sans-serif;color:#173548;background:#f2f5f6}
+header,section,nav,footer{padding:16px 3vw;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{background:#103047;color:white}h1{font-size:21px;margin:0;letter-spacing:1px}strong{color:#5cdad0;font-family:Consolas,monospace}
+a{color:#006d69;text-decoration:underline;text-underline-offset:3px}header a{color:white;margin-left:auto}
+section{padding-bottom:2px}button,select,input{padding:8px 12px;border:1px solid #c7d4d9;border-radius:4px;background:white;color:inherit;cursor:pointer;font:inherit}
+input{cursor:text;flex:1;min-width:170px}button[aria-pressed=true]{color:white;background:#006f69;border-color:#006f69}
+button:hover,select:hover{border-color:#007464}button b{font-family:Consolas,monospace;padding-left:7px}
+#note{color:#475f70;margin:12px 3vw 0}#stats{font-size:13px;color:#d8e6ee}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(330px,1fr);height:clamp(440px,calc(100vh - 290px),90vh);margin:0 3vw;background:white;border:1px solid #d5e0e3}
+article,aside{overflow:auto}aside{padding:18px 20px;border-left:1px solid #d5e0e3}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #e2e9ea}
+th{position:sticky;top:0;background:#e8eff1;z-index:1;font-weight:500}
+td{max-width:200px;text-overflow:ellipsis;overflow:hidden}tr{cursor:pointer}
+tr:focus,tr:hover{background:#f0f7f7}tr[aria-selected=true]{background:#def5f1;box-shadow:inset 4px 0 #008579}
+h2{font-size:16px;margin:0 0 10px}dl{display:grid;grid-template-columns:78px minmax(0,1fr);margin:12px 0}
+dt,dd{margin:0;padding:7px 0;border-bottom:1px solid #ecf0f1;overflow-wrap:anywhere}
+dt{color:#526a78}dd{white-space:pre-wrap}small{color:#994818;font-size:13px}footer{font-size:13px}
+@media(max-width:920px){main{grid-template-columns:1fr;grid-template-rows:42vh 48vh;height:auto}aside{border-top:1px solid #bdccce}}
+</style>
+<header><h1><strong>AXIS</strong>　标注审查台</h1><span id="stats"></span><a href="AXIS-P0-R2.pdf" target="_blank" rel="noopener">打开首轮与二轮对照 ↗</a></header>
+<section id="tabs" aria-label="审查清单"></section>
+<p id="note"></p>
+<nav>
+<select id="model" aria-label="零件"><option value="">两份 GT</option></select>
+<select id="category" aria-label="类别"></select>
+<input type="search" id="search" placeholder="搜索尺寸 ID、特征、原因或面号" aria-label="搜索记录">
+<button id="clear">清空筛选</button>
+<span id="count" role="status"></span>
+</nav>
+<main><article><table><thead></thead><tbody></tbody></table></article><aside aria-label="选中记录详情"></aside></main>
+<footer><small>加工尺寸覆盖率未知。孔壁共存跨度不能作为加工孔深。</small> <a id="csv">本组原始 CSV</a> <a href="ledger/initial-pending.csv">基线待排追踪</a> <a href="ledger/new-candidates.csv">本轮新单列项</a></footer>
+<script id="source" type="application/json">@@LEDGER@@</script>
+<script>
+const get=id=>document.getElementById(id);
+const {rows,numbers}=JSON.parse(get('source').textContent);
+const titles={uncertain:'结构待确认',unconfirmed:'待核候选',verifyPrinted:'已表达待核',rimVisibility:'端缘遮挡',reference:'参考链',sameProjection:'共投影待核'};
+const specs=[
+ ['manual','人工复核','类别',['样件','类别','特征','尺寸','结构','页号'],'一条记录代表一个复核原因。同一特征可出现多次，结构疑点可能没有对应图页。'],
+ ['candidates','仅表列的必要建议','项目',['样件','主特征','项目','本轮值','类型','页号'],'这些候选仅在测量表给出几何数值。请结合加工基准和装配用途，决定是否补成独立尺寸。',d=>d.工程判定==='规则建议必要'&&d.本轮载体==='表列测量'],
+ ['native','原生尺寸','角色',['样件','尺寸','本轮主特征','类型','数值','角色','页号'],'含总图与附加页，也含括号参考尺寸。可查看主特征、成员面、端面及共边记录。'],
+ ['native','主特征修正','类型',['样件','尺寸','首轮主特征','本轮主特征','数值','页号'],'仅比较首轮已有且二轮主特征改变的原生尺寸。数值相同也可能指向错误对象。',d=>d.首轮主特征&&d.首轮主特征!==d.本轮主特征],
+ ['candidates','附加候选','本轮载体',['样件','主特征','项目','本轮值','本轮载体','工程判定','页号'],'按去重后编号逐项列示，含附加原生尺寸，另计总图。第一个版本为 22976e0，首轮为 f8c81ef。'],
+ ['merges','合并去向','项目',['样件','来源特征','主特征','项目','数值','保留编号','页号'],'每行是去重前的来源。请检查是否共用同一物理量，页号指向保留项。']
+];
+const control=get('category'),model=get('model'),input=get('search'),aside=document.querySelector('aside');
+const make=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n};
+const label=v=>titles[v]??v;
+let current;
+for(const name of Object.keys(numbers))model.add(new Option(name,name));
+get('stats').textContent='原生尺寸　'+Object.entries(numbers).map(([n,v])=>n+'　'+v.versions.join(' → ')).join('　 /　 ');
+function inspect(d,tr){
+ document.querySelector('tr[aria-selected=true]')?.removeAttribute('aria-selected');
+ tr.setAttribute('aria-selected','true');
+ aside.replaceChildren(make('h2',d.样件+'　'+(d.尺寸||d.本轮编号||d.原始编号||d.特征)));
+ if(d.页号){
+  const p=numbers[d.样件].offset+Number(d.页号);
+  const link=make('a','查看此件第 '+d.页号+' 页　·　对照 PDF 第 '+p+' 页 ↗');
+  link.href='AXIS-P0-R2.pdf#page='+p;link.target='_blank';link.rel='noopener';aside.append(link);
+ }else aside.append(make('small','无唯一图页，请按特征号回查模型。'));
+ const dl=document.createElement('dl');
+ for(const [k,v] of Object.entries(d)){
+  if(!v||v==='None'||v==='{}'||v==='[]')continue;
+  let text=label(v);
+  if(typeof v==='string'&&v.startsWith('{'))try{text=JSON.stringify(JSON.parse(v),null,2)}catch{}
+  dl.append(make('dt',k),make('dd',text));
+ }
+ aside.append(dl);aside.scrollTop=0;
+}
+function filter(){
+ const [, ,category,fields]=specs[current],q=input.value.trim().toLowerCase();
+ const data=specs[current].items.filter(d=>(!model.value||d.样件===model.value)&&(!control.value||d[category]===control.value)&&(!q||Object.values(d).some(v=>String(label(v)).toLowerCase().includes(q))));
+ const head=make('tr',''),body=document.querySelector('tbody');
+ for(const f of fields)head.append(make('th',f));
+ document.querySelector('thead').replaceChildren(head);body.replaceChildren();
+ for(const d of data){
+  const tr=make('tr','');tr.tabIndex=0;
+  for(const f of fields)tr.append(make('td',label(d[f])||'—'));
+  tr.onclick=()=>inspect(d,tr);
+  tr.onkeydown=e=>{if(e.key==='Enter')inspect(d,tr)};
+  body.append(tr);
+ }
+ document.querySelector('article').scrollTop=0;
+ if(data.length)inspect(data[0],body.firstChild);
+ else aside.replaceChildren(make('small','无匹配项，请调整筛选。'));
+ get('count').textContent=data.length+' 条';
+}
+function select(i){
+ current=i;const [name,,category,,note]=specs[i];
+ [...get('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ control.replaceChildren(new Option('全部'+category,''));
+ for(const c of new Set(specs[i].items.map(d=>d[category])))control.add(new Option(label(c),c));
+ get('note').textContent=note;get('csv').href='ledger/'+name+'.csv';
+ get('csv').textContent='完整'+({native:'原生尺寸',candidates:'候选',manual:'复核',merges:'合并'})[name]+' CSV';
+ filter();
+}
+specs.forEach((s,i)=>{
+ s.items=rows[s[0]].filter(s[5]||(()=>true));
+ const b=make('button',s[1]);b.append(make('b',s.items.length));b.onclick=()=>select(i);get('tabs').append(b);
+});
+model.onchange=control.onchange=input.oninput=filter;
+get('clear').onclick=()=>{input.value=model.value=control.value='';filter()};
+select(0);
+</script>
+</html>

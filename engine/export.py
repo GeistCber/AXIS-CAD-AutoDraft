@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from .sheet import COLORS,WIDTH,DASH
+from .cadlinks import attach, members
 
 
 def pdf(sheet,path):
@@ -117,6 +118,8 @@ def dxf(sheet,path):
     doc.appids.add("AXIS")
     doc.appids.add("AXIS_CELL")
     doc.appids.add("AXIS_REGISTER")
+    doc.appids.add("AXIS_BREP")
+    doc.appids.add("AXIS_HOLE")
     m=doc.modelspace()
     span=420+432*(len(sheet.pages)-1)
     for idx,page in enumerate(sheet.pages):
@@ -158,9 +161,15 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             if index in cells:
                 r,c=cells[index]
                 label.set_xdata("AXIS_CELL",[(1070,offset//432+1),(1070,r),(1070,c),(1040,1/s)])
+                if c==1 and r in getattr(sheet,"hole_rows",{}):
+                    row=sheet.hole_rows[r]
+                    label.set_xdata("AXIS_HOLE",[(1070,r),(1000,row["source"]),(1070,row["axis"]),
+                        (1040,row["dia"]),(1040,row["low"]),(1040,row["high"]),
+                        *((1071,f) for f in row["faces"])])
             if index in getattr(sheet,"register",{}):
                 rec,pending=sheet.register[index]
                 label.set_xdata("AXIS_REGISTER",[(1000,rec["id"]),(1000,rec["fid"]),(1040,rec["value"]),(1070,int(pending))])
+                attach(label,rec)
 
     native={dm["start"]:dm for dm in sheet.dims}
     i=0
@@ -181,9 +190,14 @@ def dxf_page(sheet,doc,m,Align,offset,style):
         attr={"layer":"AX_DIM"}
         if dm["kind"]=="linear":
             ent=m.add_linear_dim(pos(dm["base"]),pos(dm["a"]),pos(dm["b"]),
-                            angle=90 if dm["vertical"] else 0,text=dm.get("prefix","")+("(<>)" if dm.get("reference") else "<>"),dimstyle=style.dxf.name,dxfattribs=attr)
+                            angle=90 if dm["vertical"] else 0,text=dm.get("prefix","")+"<>",dimstyle=style.dxf.name,dxfattribs=attr)
         elif dm["kind"]=="aligned":
             ent=m.add_aligned_dim(pos(dm["a"]),pos(dm["b"]),dm["distance"],dimstyle=style.dxf.name,dxfattribs=attr)
+            # ezdxf 1.4 creates a rotated linear dimension at the current
+            # slope. Preserve the aligned type when either endpoint moves.
+            attrs=ent.dimension.dxf
+            attrs.dimtype=(attrs.dimtype & ~15) | 1
+            # Keep group 50 as well. ezdxf projects onto it for readback.
         elif dm["kind"]=="radius":
             ent=m.add_radius_dim(pos(dm["center"]),mpoint=pos(dm["tip"]),dimstyle=style.dxf.name,dxfattribs=attr)
         elif dm["kind"]=="angle":
@@ -204,6 +218,8 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             ent.commit()
             ent.dimension.dxf.dimtype |= 128
         dim=ent.dimension
+        if dm.get("reference"):
+            dim.dxf.text="("+dm.get("prefix","")+"<>)"
         if dm.get("fixed_label"):
             # DXF flag 128 retains the chosen text point on host regeneration.
             dim.dxf.dimtype |= 128
@@ -213,8 +229,10 @@ def dxf_page(sheet,doc,m,Align,offset,style):
                 dim.set_acad_dstyle(dict(dimtmove=1,dimtad=0))
             elif dm["kind"]=="radius":
                 dim.set_acad_dstyle(dict(dimtmove=0,dimtad=0,dimtih=1,dimtoh=1))
-        dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,dm["fid"]),(1040,float(dm["value"]))]+
-                      [(1000,key) for key in dm.get("refs",[])[1:500]])
+        links=members(dm)
+        dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,links[0]),(1040,float(dm["value"]))]+
+                      [(1000,key) for key in links[1:]])
+        attach(dim,dm)
         measured=dim.get_measurement()
         if dm["kind"]=="ordinate":
             measured=abs(measured[int(dm["vertical"])])
@@ -235,7 +253,8 @@ def export(sheet,folder):
         import json
         payload=dict(covered=sheet.covered,tabulated=sheet.tabulated,relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
                      hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
-                     native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
+                     native=[{k:d[k] for k in ("id","fid","kind","value","refs","reference","witness") if k in d}
+                             for d in sheet.dims])
         (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
     pdf(sheet,folder/"sheet.pdf")
     coordinates(sheet,folder/"holes.csv")

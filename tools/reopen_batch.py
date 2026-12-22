@@ -13,7 +13,12 @@ def inspect(path, ref, acad, plugin):
         assert sha(path)==sha(copy)
         result=subprocess.run([str(acad),"/i",str(copy),"/s",str(ROOT/"tools/inspect_dwg.scr"),"/l","en-US"],
             cwd=run,capture_output=True,timeout=45,creationflags=subprocess.CREATE_NO_WINDOW,
-            env={**os.environ,"AXIS_DLL":plugin.resolve().as_posix(),"AXIS_TRACE_LEADERS":"1"})
+            env={**os.environ,"AXIS_DLL":plugin.resolve().as_posix(),"AXIS_TRACE_LEADERS":"1","AXIS_TRACE_BREP":"1"})
+        trace=Path(run)/"axis-native.tsv"
+        if trace.exists():
+            native_rows=trace.read_text(encoding="utf-8-sig").splitlines()
+        else:
+            native_rows=[]
     log=result.stdout.decode("utf-16le","replace").replace("\r","")
     assert result.returncode==0 and "AXIS_ERROR" not in log
     observed=re.search(r'AXIS_CHECK dimensions=(\d+) measured_mm=\[([^\]]+)\]',log)
@@ -31,7 +36,7 @@ def inspect(path, ref, acad, plugin):
     linked=re.search(r"AXIS_LINKS linked=(\d+) live=(\d+) errors=(\d+)",log)
     if ref.get("nativeKinds"):
         assert linked and tuple(map(int,linked.groups()))==(len(values),len(values),0),log[-400:]
-    return {"linkReport":linked[0] if linked else None,"dimensions":len(values),"lines":len(lines),"crossings":count,"max_error":round(discrepancy,7),
+    return {"nativeRows":native_rows,"linkReport":linked[0] if linked else None,"dimensions":len(values),"lines":len(lines),"crossings":count,"max_error":round(discrepancy,7),
             "dwg_sha256":sha(path),"view":view[0],"measured_mm":values}
 
 if __name__=="__main__":

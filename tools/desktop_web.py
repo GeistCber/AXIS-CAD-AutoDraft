@@ -77,6 +77,14 @@ def exercise(browser,code,file):
                 assert "整体" not in page.locator("#dimEditor").inner_text()
                 page.screenshot(path=str(target/"bore.png"))
         page.locator("[data-tab=qa]").click()
+        expect(page.locator("#engPanel")).to_contain_text("共投影待核")
+        if code=="gt-small":
+            match=page.locator("#checkList button").filter(has_text="定义点共投影")
+            expect(match).to_have_count(1)
+            match.first.evaluate("(b)=>b.closest('details').open=true")
+            match.first.click()
+            expect(page.locator("#paper text.eng-focus").first).to_be_visible()
+            page.screenshot(path=str(target/"projection-review.png"))
         page.screenshot(path=str(target/"quality.png"))
         with page.expect_response("**/api/export",timeout=120000) as saved:
             page.locator("#export").click()
@@ -88,6 +96,34 @@ def exercise(browser,code,file):
             shutil.copyfile(folder/name,target/name)
         exported=json.loads((target/"engineering.json").read_bytes())
         assert len(exported["views"])>=3 and exported["features"] and exported["quality"]
+        if exported["native"] and "witness" in exported["native"][0]:
+            page.locator("#modal #close").click()
+            expect(page.locator("#modal")).to_be_hidden()
+            page.locator("[data-tab=dims]").click()
+            page.locator("#dimFilter").select_option("")
+            checks=[]
+            for dim in exported["native"]:
+                witness=dim["witness"]
+                if not (dim["id"].startswith("P") or witness.get("sectionProof")):
+                    continue
+                ident=dim["id"]
+                entry=page.locator(f'#dimList button[data-dim="{ident}"]')
+                assert entry.get_attribute("data-feature")==dim["fid"]
+                entry.click()
+                glyph=page.locator(f'#paper text.eng-focus[data-dim="{ident}"]')
+                expect(glyph.first).to_be_visible()
+                assert glyph.first.get_attribute("data-fid")==dim["fid"]
+                faces=page.locator("#dimEvidence button[data-face]")
+                available={int(s) for s in faces.evaluate_all("xs=>xs.map(b=>b.dataset.face)")}
+                assert witness["faces"] and set(witness["faces"])<=available
+                if len(witness["faces"])<=2:
+                    for face in witness["faces"]:
+                        page.locator(f'#dimEvidence button[data-face="{face}"]').first.click()
+                page.locator("#showWitness").click()
+                checks.append([ident,dim["fid"],witness["faces"]])
+                if witness.get("sectionProof") or dim["id"] in ("PH004D","P1N4"):
+                    page.screenshot(path=str(target/(ident+".png")))
+            (target/"inspected.json").write_text(json.dumps(checks),encoding="utf-8")
         meta=dict(axis=page.locator("#projection").inner_text().split("主视")[-1].split("/")[0].strip(),
                   dims=shown,quality=exported["quality"])
         assert not problems,problems

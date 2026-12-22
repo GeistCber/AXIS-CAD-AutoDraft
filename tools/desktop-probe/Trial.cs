@@ -63,6 +63,9 @@ namespace Axis.Probe
                 if(wanted!=null && wanted.Count!=expected)
                     throw new InvalidDataException("Incomplete dimension manifest");
                 double error=0;
+                var rows=new System.Collections.Generic.List<string>();
+                string targetFile=Path.Combine(folder,"target.txt");
+                var target=File.Exists(targetFile)?File.ReadAllText(targetFile).Trim():"";
                 foreach(var dim in dims)
                 {
                     if(!dim.Visible || dim.DimBlockId.IsNull) throw new InvalidDataException("Dimension hidden");
@@ -80,12 +83,15 @@ namespace Axis.Probe
                             throw new InvalidDataException("Mismatched dimension/feature "+id);
                         tx.GetObject(dim.ObjectId,OpenMode.ForWrite);
                         error=Math.Max(error,Math.Abs(ReadValue(dim)-Convert.ToDouble(data[3].Value)));
-                        if(picked==null || (!source.StartsWith("D") && id.StartsWith("D")))
+                        rows.Add(Commands.EvidenceRow(dim));
+                        if(picked==null || (target=="" && !source.StartsWith("D") && id.StartsWith("D")) || id==target)
                         {picked=dim;source=id+"/"+data[2].Value;}
                     }
                 }
                 if(error>.0002) throw new InvalidDataException("Measurement differs by "+error);
                 if(wanted!=null && wanted.Count!=0) throw new InvalidDataException("Missing links");
+                if(target!="" && !source.StartsWith(target+"/")) throw new InvalidDataException("Target not selected");
+                File.WriteAllLines(Path.Combine(folder,phase+"-native.tsv"),rows,Encoding.UTF8);
                 var bounds=picked.GeometricExtents;
                 var center=bounds.MinPoint+(bounds.MaxPoint-bounds.MinPoint)*.5;
                 using(var view=editor.GetCurrentView())
@@ -128,15 +134,34 @@ namespace Axis.Probe
                     .Select(o=>o.GeometricExtents).OrderBy(e=>e.MinPoint.X).ToList();
                 if(frames.Count!=int.Parse(fields[1])) throw new InvalidDataException("Frame count "+frames.Count);
                 int linked=0;
+                var records=new System.Collections.Generic.List<string>();
                 foreach(var t in objects.OfType<DBText>())
                     using(var info=t.GetXDataForApplication("AXIS_REGISTER"))
                     {
                         if(info==null) continue;
                         if(!t.Visible || string.IsNullOrWhiteSpace(t.TextString) || info.AsArray().Length!=5)
                             throw new InvalidDataException("Missing register entry");
+                        var fields0=info.AsArray();
+                        records.Add(string.Join("\t",fields0[1].Value,fields0[2].Value,
+                            Convert.ToDouble(fields0[3].Value).ToString("R",CultureInfo.InvariantCulture),fields0[4].Value,
+                            t.TextString,Commands.GeometryEvidence(t)));
                         linked++;
                     }
                 if(linked!=int.Parse(fields[2])) throw new InvalidDataException("Register count "+linked);
+                File.WriteAllLines(Path.Combine(folder,phase+"-register.tsv"),records,Encoding.UTF8);
+                var cells=new System.Collections.Generic.List<string>();
+                foreach(var t in objects.OfType<DBText>())
+                using(var info=t.GetXDataForApplication("AXIS_CELL"))
+                using(var wall=t.GetXDataForApplication("AXIS_HOLE"))
+                {
+                    if(info==null) continue;
+                    var address=info.AsArray();
+                    if(address.Length!=5 || !t.Visible) throw new InvalidDataException("Invalid coordinate cell");
+                    var evidence=wall==null ? "" : string.Join(",",wall.AsArray().Skip(1)
+                        .Select(v=>Convert.ToString(v.Value,CultureInfo.InvariantCulture)));
+                    cells.Add(string.Join("\t",address[1].Value,address[2].Value,address[3].Value,t.TextString,evidence));
+                }
+                File.WriteAllLines(Path.Combine(folder,phase+"-cells.tsv"),cells,Encoding.UTF8);
                 var bounds=frames[Math.Max(0,wanted-1)];
                 if(wanted==0) bounds.AddExtents(frames.Last());
                 var size=bounds.MaxPoint-bounds.MinPoint;

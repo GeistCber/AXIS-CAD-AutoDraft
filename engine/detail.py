@@ -133,9 +133,9 @@ def render_dim(pg,d,p,q,trans,slot,rect):
                 loc=(x+w/2,y+h+11)
                 pg.line("DIM",arc[12],(loc[0],loc[1]-3))
         extra=dict(center=center,a=p,b=q,base=arc[12])
-        label+="°"
+        label=label[:-1]+"°)" if d.get("reference") else label+"°"
     pg.text(*loc,label,3.5,"DIM","middle",bold=True)
-    dm=dict(start=begin,end=len(pg.objects),kind=k,location=loc,value=d["value"],**extra)
+    dm=dict(start=begin,end=len(pg.objects),kind=k,location=loc,value=d["value"],reference=d.get("reference"),**extra)
     pg.dims.append(dm)
     return dm
 
@@ -143,23 +143,51 @@ def render_dim(pg,d,p,q,trans,slot,rect):
 def engineering(book,opts):
     data=book.data
     from .datum import datums
-    from .schedule import choose,distribute
+    from .schedule import choose,distribute,mark_dependencies
     book.datum=datums(data,opts)
     items,rows=candidates(data,book.groups,book.datum["origin"],opts.get("method","mixed"))
     from .indexes import index_pages,coordinate_rows,review_pages
     tabled=coordinate_rows(data,rows,book.datum["origin"],book.groups,opts.get("method","mixed"))
     book.rows=rows
     if tabled and opts.get("method","mixed")=="mixed":
-        # Individual positions and diameters are fully enumerated in the axis-aware table.
-        items=[d for d in items if d["fid"] not in tabled or d["category"] not in ("定位","定形")]
+        # Keep a distinct ID for every transverse hole coordinate and diameter.
+        # The printed row must later prove each value or the candidate stays missing.
+        from .topology import AXES
+        axes={f["id"]:AXES[f["axis"]] for f in data["features"]}
+        for d in items:
+            if d["fid"] in tabled:
+                if d["label"].startswith("孔位 "):
+                    d["indexColumn"]=("x","y")[axes[d["fid"]].index(d["axis"])]
+                elif d["label"] in ("侧孔孔径","孔段直径"):
+                    d["indexColumn"]="dia"
     book.plan=choose(book,items,opts)
     from .necessity import classify,table_evidence
     classify(book)
+    indexed=[d for d in book.plan if d.get("indexColumn") and not d["manual"]]
+    book.plan=[d for d in book.plan if not d.get("indexColumn") or d["manual"]]
     for i,d in enumerate(book.plan):
         d["sequence"]=i+1
     adaptive=min(20,10+len(book.plan)//12)
     budget={"compact":4,"standard":adaptive,"detail":max(36,min(64,adaptive*3))}.get(opts.get("mode"),10)
-    groups=list(partitions(book.plan))
+    # Seed independent value-and-direction families first. Repeated angles
+    # with unrelated supports remain separate candidates, eligible for every
+    # free slot and every subsequent measurement check.
+    seeds=[]
+    families=set()
+    for d in book.plan:
+        if (len(book.plan)>budget and not d["manual"] and opts.get("layout","grouped")=="grouped" and
+                opts.get("mode") in ("standard","detail") and
+                d["label"].startswith(("斜面","锥","倒角"))):
+            k=d["axis"]
+            family=(d["label"],d["kind"],k,d["value"],d["view"],d.get("startAngle"))
+            if k is not None:
+                family+=tuple(sorted((d["a"][k],d["b"][k])))
+            if family in families:
+                d["repeatProposal"]=True
+                continue
+            families.add(family)
+        seeds.append(d)
+    groups=list(partitions(seeds))
     batches=distribute(groups,budget)
     # A side bore has no diameter on the overview. Reserve a separate cell when
     # its callout would otherwise fall outside the normal page budget.
@@ -170,11 +198,13 @@ def engineering(book,opts):
             required=[d for d in batch if d["label"] in reserved and d["id"] not in placed]
             if required:
                 batches.append((view,required))
+    mark_dependencies(book,batches)
     book.grouped=opts.get("layout","grouped")=="grouped" and opts.get("mode") in ("standard","detail")
     from .packing import compose
     if not (book.grouped and compose(book,batches)):
         original(book,batches)
     index_pages(book,rows)
+    book.deferred.extend(indexed)
     table_evidence(book)
     from .projections import draw_projection
     draw_projection(book,opts)

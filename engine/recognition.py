@@ -2,6 +2,37 @@
 import math
 from collections import defaultdict
 from .topology import AXES, TOL, graph, cylinders, rnd, vec, dot
+from .features import closed
+
+
+def planar_rims(fs,ids,k,z):
+    """Planar neighbours sharing a complete circle at this cylinder end."""
+    rims=defaultdict(list)
+    for face in ids:
+        for arc in fs[face].get("rims",[]):
+            other=fs[arc["neighbor"]]
+            if other["type"]=="plane" and other["axis"]==k and abs(arc["level"]-z)<TOL:
+                rims[other["id"]].append((arc["angle"],arc["sweep"]))
+    return sorted(i for i,parts in rims.items() if closed(parts))
+
+
+def depth_evidence(fs,ids,k,lo,hi,cap,join,r):
+    ends=[planar_rims(fs,ids,k,z) for z in (lo,hi)]
+    for i,z in enumerate((lo,hi)):
+        sign=1 if i==0 else -1
+        openings=[p for p in ends[1-i] if p not in cap and fs[p]["normal"][k]*sign>0]
+        if len(openings)!=1:
+            continue
+        for p in ends[i]:
+            if fs[p]["normal"][k]*sign<0:
+                continue
+            if p in cap:
+                return dict(entry=openings[0],bottom=p,kind="cap")
+            for small in join:
+                if (small["r"]<r and p in planar_rims(fs,small["faces"],k,z)
+                        and abs(fs[p]["area"]-math.pi*(r*r-small["r"]**2))<max(.0005,r*r*1e-5)):
+                    return dict(entry=openings[0],bottom=p,kind="shoulder")
+    return None
 
 
 def extract(faces,size,groups):
@@ -76,7 +107,7 @@ def extract(faces,size,groups):
                  "圆柱沉孔" if (entry or openings) and any(d["r"]<r for d in join) else "台阶孔")
             if kind=="多级同轴孔":
                 reason="按各段轴向长度列出，确认实际加工方向"
-        elif openings==2:
+        elif openings==2 and all(planar_rims(fs,ids,k,z) for z in (lo,hi)):
             kind="通孔"
         elif cap:
             kind="盲孔"
@@ -87,7 +118,12 @@ def extract(faces,size,groups):
             reason="端面非完整平底或开口不明，仅给圆柱跨度"
         group=next((g["id"] for g in groups if k==2 and set(ids).intersection(g["faces"]) and
                     abs(lo-g["low"])<TOL and abs(hi-g["high"])<TOL),None)
-        emit(kind,ids,o,k,pp,reason,hole=True,group=group,connected=[d["faces"] for d in join])
+        proof=depth_evidence(fs,ids,k,lo,hi,cap,join,r)
+        valid=bool(proof and (kind,proof["kind"]) in (("盲孔","cap"),("圆柱沉孔","shoulder")))
+        if kind in ("盲孔","圆柱沉孔") and not valid:
+            reason="孔口与底面缺少完整边界证据，圆柱跨度不能作为加工孔深"
+        emit(kind,ids,o,k,pp,reason,hole=True,group=group,connected=[d["faces"] for d in join],
+             depthVerified=valid,depthFaces=proof if valid else None)
     for g in groups:
         if g["count"]>1:
             center=[sum(p[i] for p in g["pts"])/g["count"] for i in (0,1)]
@@ -115,6 +151,9 @@ def extract(faces,size,groups):
         a,b=AXES[k]
         angle=math.degrees(math.atan2(abs(n[a]),abs(n[b])))
         legs=[p["hi"][i]-p["lo"][i] for i in (a,b)]
+        if min(legs)<.001 and "exactNormal" in p:
+            precise=p["exactNormal"]
+            angle=math.degrees(math.atan2(abs(precise[a]),abs(precise[b])))
         boundary={fs[j]["axis"] for j in p["adj"] if fs[j]["type"]=="plane"}
         bevel=max(legs)<.22*min(size[a],size[b]) and {a,b}<=boundary
         emit("倒角" if bevel else "斜面",[p["id"]],p["center"],k,
@@ -175,7 +214,7 @@ def reconcile_bores(groups,faces,features,emit):
                 match=emit("孔段",ids,[*point,(lo+hi)/2],2,
                            dict(dia=g["dia"],lo=lo,hi=hi,length=rnd(hi-lo)),
                            "分片孔壁，跨度仅代表整周共存区间，入口和深度待核",
-                           hole=True,group=g["id"],connected=[],splitWall=True)
+                           hole=True,group=g["id"],connected=[],splitWall=True,depthVerified=False,depthFaces=None)
             match["group"]=g["id"]
             members.append(match["id"])
         g["members"]=members

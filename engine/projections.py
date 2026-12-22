@@ -52,6 +52,8 @@ def compact_slots(book, panels, available):
 
 def draw_projection(book,opts):
     from .detail import Additional,render_dim
+    from .axial import check,windows
+    check(book)
     data=book.data
     sheet0=book.pages[0]
     book.views=["top","front","section"]
@@ -153,6 +155,8 @@ def draw_projection(book,opts):
             if slots:
                 x,top,height=slots[3]
                 pg.line("NOTE",(x-101,top),(x+101,top))
+                if windows(book,pg,cuts,x,top,height):
+                    continue
                 pg.text(x-91,top+10,"主视方向评估    /    "+data["axis"]+"    ·    "+data["partType"],4,"INK",bold=True)
                 for i,c in enumerate(data["choices"]):
                     yy=top+24+i*14

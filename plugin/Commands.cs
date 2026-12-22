@@ -275,6 +275,19 @@ namespace Axis.Host
                     table.GenerateLayout();
                     model.AppendEntity(table);
                     tx.AddNewlyCreatedDBObject(table,true);
+                    var walls=new List<TypedValue>{new TypedValue(1001,"AXIS_HOLE")};
+                    foreach(var src in cells.Where(c=>c.col==1 && c.row>0).OrderBy(c=>c.row))
+                    using(var item=src.text.GetXDataForApplication("AXIS_HOLE"))
+                    {
+                        if(item==null) continue; // Issued drawings prior to the B-Rep manifest.
+                        var info=item.AsArray();
+                        if(info.Length<8 || Convert.ToInt32(info[1].Value)!=src.row ||
+                           info[2].Value.ToString()!=src.text.TextString)
+                            throw new InvalidDataException("孔表行号或来源特征不一致，已取消转换。");
+                        walls.AddRange(info.Skip(1));
+                    }
+                    if(walls.Count>1)
+                        using(var evidence=new ResultBuffer(walls.ToArray())) table.XData=evidence;
                     foreach(var src in cells)
                     {
                         if(table.Cells[src.row,src.col].TextString!=src.text.TextString)
@@ -309,6 +322,49 @@ namespace Axis.Host
                 FitSheet(doc.Editor,frames[pick.Status==PromptStatus.None?0:pick.Value-1]);
                 doc.Editor.UpdateScreen();
             }
+        }
+
+        // AXIS carries the legacy dimension link. AXIS_BREP adds every
+        // contributing face, the associated axes and end faces in chunks.
+        public static string GeometryEvidence(Entity entity)
+        {
+            using(var rb=entity.GetXDataForApplication("AXIS_BREP"))
+                return rb==null ? "" : string.Concat(rb.AsArray().Skip(1).Select(t=>t.Value.ToString()));
+        }
+
+        static string EvidenceTitle(Entity entity)
+        {
+            var text=GeometryEvidence(entity);
+            if(text.Length==0) return "旧图或无面证据";
+            var fields=text.Split(new[]{'|'},8);
+            if(fields.Length!=8 || fields[0]!="1") return "关联记录无效";
+            string state=fields[7].Contains("\"issues\":[]")?"":" · 关联待核";
+            return $"成员 [{fields[4]}]  面 [{fields[5]}]"+(fields[6]=="1"?" · 参考":"")+state;
+        }
+
+        static string WitnessPoints(Dimension d)
+        {
+            Point3d[] p;
+            if(d is RotatedDimension r) p=new[]{r.XLine1Point,r.XLine2Point};
+            else if(d is AlignedDimension a) p=new[]{a.XLine1Point,a.XLine2Point};
+            else if(d is DiametricDimension dia) p=new[]{dia.FarChordPoint,dia.ChordPoint};
+            else if(d is RadialDimension rad) p=new[]{rad.Center,rad.ChordPoint};
+            else if(d is Point3AngularDimension ang) p=new[]{ang.XLine1Point,ang.XLine2Point,ang.CenterPoint};
+            else if(d is OrdinateDimension ord) p=new[]{ord.Origin,ord.DefiningPoint};
+            else throw new InvalidDataException("Unknown native type "+d.GetType().Name);
+            return string.Join(",",p.SelectMany(v=>new[]{v.X,v.Y}).Select(v=>v.ToString("R",CultureInfo.InvariantCulture)));
+        }
+
+        // Diagnostics are opt-in. Record the actual host coordinates and
+        // measurements, not the intended values copied into extended data.
+        public static string EvidenceRow(Dimension dim)
+        {
+            var t=Metadata(dim);
+            if(t.Length<4) throw new InvalidDataException("Missing AXIS dimension ID");
+            var refs=string.Join(",",t.Skip(4).Select(x=>x.Value.ToString()));
+            return string.Join("\t",t[1].Value,t[2].Value,refs,dim.GetType().Name,
+                Nominal(dim).ToString("R",CultureInfo.InvariantCulture),WitnessPoints(dim),
+                dim.Handle,dim.DimensionText??"",GeometryEvidence(dim));
         }
 
         [CommandMethod("AXISLOCATE", CommandFlags.Modal | CommandFlags.Redraw)]
@@ -348,6 +404,7 @@ namespace Axis.Host
                             ed.SetImpliedSelection(new[]{id});
                             var state=Convert.ToInt32(fields[4].Value)==0 ? "表列" : "待复核";
                             ed.WriteMessage($"\nAXIS {state} {fields[1].Value} {fields[2].Value}  {label.TextString}\n");
+                            ed.WriteMessage("\n"+EvidenceTitle(label)+"\n");
                             ed.UpdateScreen();
                             return;
                         }
@@ -362,6 +419,7 @@ namespace Axis.Host
                 FitSheet(ed,new Extents3d(extents.MinPoint-v,extents.MaxPoint+v));
                 ed.SetImpliedSelection(new[]{d.ObjectId});
                 ed.WriteMessage($"\nAXIS_SELECTED id={hit.Tags[1].Value} feature={hit.Tags[2].Value} type={d.GetType().Name} value={Nominal(d):0.####} handle={d.Handle}\n");
+                ed.WriteMessage("\n"+EvidenceTitle(d)+"\n");
                 ed.UpdateScreen();
             }
         }
@@ -389,6 +447,25 @@ namespace Axis.Host
                 int mismatches=linked.Count(p=>Math.Abs(Convert.ToDouble(p.Tags[3].Value)-Nominal(p.Dim))>.0002);
                 int live=dims.Count(d=>HasGraphics(tr,d));
                 doc.Editor.WriteMessage($"\nAXIS_LINKS linked={linked.Count} live={live} errors={mismatches}\n");
+                int proven=0, invalid=0;
+                foreach(var pair in linked)
+                {
+                    var proof=GeometryEvidence(pair.Dim);
+                    if(proof=="") continue;
+                    var fields=proof.Split(new[]{'|'},8);
+                    var refs=string.Join(",",pair.Tags.Skip(2).Where(t=>t.TypeCode==1000).Select(t=>t.Value.ToString()));
+                    if(fields.Length!=8 || fields[0]!="1" || fields[1]!=pair.Tags[1].Value.ToString() ||
+                        fields[2]!=pair.Tags[2].Value.ToString() || fields[4]!=refs ||
+                        !fields[7].Contains("\"issues\":[]")) invalid++;
+                    else proven++;
+                }
+                doc.Editor.WriteMessage($"\nAXIS_BREP attached={proven+invalid} flagged={invalid} absent={dims.Count-proven-invalid}\n");
+                if(Environment.GetEnvironmentVariable("AXIS_TRACE_BREP")=="1")
+                {
+                    using(var file=new FileStream(Path.Combine(Path.GetDirectoryName(doc.Name),"axis-native.tsv"),FileMode.CreateNew,FileAccess.Write))
+                    using(var stream=new StreamWriter(file,System.Text.Encoding.UTF8))
+                        foreach(var p in linked) stream.WriteLine(EvidenceRow(p.Dim));
+                }
                 if (Environment.GetEnvironmentVariable("AXIS_TRACE_LEADERS")=="1")
                 {
                     foreach (var pair in linked)

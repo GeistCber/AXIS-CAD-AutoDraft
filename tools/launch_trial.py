@@ -45,11 +45,14 @@ def launch():
         bundle.mkdir(exist_ok=False,parents=True)
         shutil.copyfile(folder/"sheet.dxf",bundle/"sheet.dxf")
         if args.comparison:
+            if info.get("target"):
+                assert info["target"] in info["links"]
+                (bundle/"target.txt").write_text(info["target"],encoding="ascii")
             (bundle/"layout.txt").write_text("\t".join(str(int(info[k])) for k in ("focus","pages","register")),encoding="ascii")
             if "links" in info:
                 assert len(info["links"])==info["dimensions"]
                 (bundle/"links.tsv").write_text("".join(f"{k}\t{v}\n" for k,v in info["links"].items()),encoding="ascii")
-        if not args.evidence_only and (args.comparison or code in ("REF-shaft","gt","gt-small","AX-160","BOX905")):
+        if not args.evidence_only and info.get("keep",True) and (args.comparison or code in ("REF-shaft","gt","gt-small","AX-160","BOX905")):
             (bundle/"keep").touch()
         log.append(code+"\t"+str(info["dimensions"]))
     (home/"cases.tsv").write_text("\n".join(log),encoding="ascii")

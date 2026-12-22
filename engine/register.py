@@ -11,6 +11,30 @@ from .packing import length
 from .topology import AXES
 
 
+def micro_angle(face,k):
+    """A rounded bounding box cannot prove an angle on a microscopic land.
+
+    Require the exact analytical normal and a real straight boundary on the
+    same face. Vertical generators have no projection and are excluded.
+    """
+    normal=face.get("exactNormal")
+    if not normal or abs(normal[k])>1e-9:
+        return None
+    a,b=AXES[k]
+    angle=math.degrees(math.atan2(abs(normal[a]),abs(normal[b])))
+    agrees=[]
+    for edge in face.get("straightDirections",[]):
+        unit=edge["unit"]
+        if math.hypot(unit[a],unit[b])<1e-8:
+            continue
+        edge_angle=math.degrees(math.atan2(abs(unit[b]),abs(unit[a])))
+        if (abs(sum(x*y for x,y in zip(normal,unit)))>1e-8 or
+                abs(edge_angle-angle)>.0002):
+            return None
+        agrees.append(edge["edge"])
+    return dict(normalAngle=angle,edges=agrees) if agrees else None
+
+
 def measured(dim, features, faces):
     if dim.get("reference") or dim.get("manual"):
         return False
@@ -26,7 +50,12 @@ def measured(dim, features, faces):
             leg=face["hi"][a]-face["lo"][a]
             rise=face["hi"][b]-face["lo"][b]
             angle=math.degrees(math.atan2(abs(normal[a]),abs(normal[b])))
-            if min(leg,rise)<.001 or abs(angle-math.degrees(math.atan2(rise,leg)))>.04:
+            if min(leg,rise)<.001:
+                proof=micro_angle(face,k)
+                if not proof or dim["label"]!="斜面角":
+                    return False
+                angle=proof["normalAngle"]
+            elif abs(angle-math.degrees(math.atan2(rise,leg)))>.04:
                 return False
             val={"斜面投影":leg,"斜面角":angle}.get(dim["label"])
         elif f["type"] in ("锥孔","锥轴") and "radii" in face and face["sweep"]>=6.28:
@@ -117,7 +146,12 @@ def schedule(book):
                         d.update(**mark,tabulated=True)
                         printed.append(d)
                     at+=length(label,3.15)+4
-        page.text(15,252,"位置为该特征中心在指定平面的坐标。表列项目用特征编号追溯，未计入原生尺寸。待核项不得直接用于加工。",3.1,"NOTE")
+        micro=sorted({d["fid"] for d,_ in page.register.values() if d.get("microPlane")})
+        if micro:
+            ids="、".join(micro[:6])+(" 等" if len(micro)>6 else "")
+            page.text(15,252,ids+" 微斜面角采用实体直边与法向双重复核。仅供几何测量，设计作用须人工确认。待核项不得直接用于加工。",3.1,"CUT")
+        else:
+            page.text(15,252,"位置为该特征中心在指定平面的坐标。表列项目用特征编号追溯，未计入原生尺寸。待核项不得直接用于加工。",3.1,"NOTE")
     book.tabulated=printed
     book.deferred=waiting
     return True

@@ -13,19 +13,20 @@ function focus(fid,id,issue){
   const dm=id?dims.find(v=>v.id===id):dims.find(v=>v.refs.includes(fid))
   const candidate=!dm&&id?[...doc.deferred,...doc.hiddenDims].find(x=>x.id===id):null
   const row=doc.coordinates.find(r=>r.source===fid||r.fid===fid)
-  if(!f&&!issue&&!dm)return
+  if(!f&&!issue&&!dm&&!candidate)return
   featureId=fid
   selectedDim=id
   const index=issue?.page||dm?.page||candidate?.ledger?.page||row?.page||1
   env.page(index-1)
-  env.mesh(f?.faces||[])
+  const witness=(dm||candidate)?.witness
+  env.mesh(id?(witness?.faces||[]):(f?.faces||[]))
   const paper=el('paper')
   const nodes=[...paper.querySelectorAll('[data-fid],[data-id]')].filter(n=>
     (id?n.dataset.dim===id:n.dataset.fid===fid||n.dataset.dim===dm?.id&&!!dm||f?.group&&+n.dataset.id===f.group))
   nodes.forEach(n=>n.classList.add('eng-focus'))
   let at=issue?.location||dm?.location||row?.location
   if(candidate?.ledger)at=candidate.ledger.location
-  else if(candidate)at=[111+(candidate.a[0]+candidate.b[0])*doc.factor/2,123-(candidate.a[1]+candidate.b[1])*doc.factor/2]
+  else if(candidate?.a&&candidate?.b)at=[111+(candidate.a[0]+candidate.b[0])*doc.factor/2,123-(candidate.a[1]+candidate.b[1])*doc.factor/2]
   if(!at&&!nodes.length&&f)at=[111+doc.factor*f.position[0],123-doc.factor*f.position[1]]
   if(at){
     const ring=document.createElementNS('http://www.w3.org/2000/svg','circle')
@@ -38,7 +39,7 @@ function focus(fid,id,issue){
     const p=Object.entries(f.params).filter(([k,v])=>typeof v==='number'&&!['phase','sense','sign','long','short'].includes(k))
     const names={dia:'直径',length:'长度',lo:'下界',hi:'上界',angle:'角度',width:'宽度',depth:'深度',height:'高度',count:'数量',start:'起角',pitch:'节距',leg:'投影',pcd:'分度圆',radius:'半径',mouth:'入口'}
     box.innerHTML='<code>'+f.id+'</code> '+esc(f.type)+'　'+p.slice(0,6).map(([k,v])=>esc(names[k]||k)+' '+num(v)).join(' · ')+
-      '<br>实体 '+f.solid+'　面 '+(f.faces.slice(0,5).join(' / ')||'整体')+'　'+(viewName[f.view]||'')+
+      '<br>实体 '+f.solid+'　面 '+(f.faces.slice(0,5).join(' / ')||(f.type==='外形'?'整体外形':'待定位'))+'　'+(viewName[f.view]||'')+
       (f.review?'<br><span class="warn">'+esc(f.review)+'</span>':'')
   }
 }
@@ -121,7 +122,8 @@ export function engineering(m,options,callbacks){
   nav.hidden=opts.mode==='classic'
   if(nav.hidden)return
   const score=doc.quality?.summary
-  nav.querySelector('[data-tab=qa]').textContent=score?.conflicts?'质检 '+score.conflicts:'质检'
+  const alerts=(score?.errors||0)+(score?.conflicts||0)+(score?.missing||0)
+  nav.querySelector('[data-tab=qa]').textContent=alerts?'质检 '+alerts:'质检'
   nav.onclick=e=>{
     const key=e.target.closest('button')?.dataset.tab
     if(key){
@@ -180,11 +182,32 @@ function rules(){
   el('automatic').onclick=()=>env.apply({edits:{},views:null,section:'auto'})
 }
 
+function evidenceView(d){
+  const w=d.witness
+  if(!w)return '<p class="warn">缺少几何绑定证据，需重新解析。</p>'
+  const group=(name,faces)=>faces?.length?'<p>'+esc(name)+'　'+faces.map(face=>
+    '<button type="button" class="action" data-face="'+face+'">'+face+'</button>').join(' ')+'</p>':''
+  const members=Object.entries(w.byFeature||{})
+  return '<div id="dimEvidence" style="overflow-wrap:anywhere"><code>'+esc(d.id)+'</code>'+
+    (Number.isInteger(w.axis)?'　轴向 '+'XYZ'[w.axis]:'')+
+    (w.projectedRims?'<p>两端投影　'+w.projectedRims.map(k=>({visible:'可见轮廓',hidden:'隐藏轮廓',unknown:'待核'})[k]).join(' / ')+'</p>':'')+
+    (w.sectionProof?'<p>实体剖面放大　P'+w.sectionProof.page+'　'+esc(w.sectionProof.section)+'</p>':'')+
+    (w.datum?'<p>基准原点　'+esc(w.datum.origin.join(' / '))+'</p>':'')+
+    ((w.issues||[]).map(msg=>'<p class="warn">'+esc(msg)+'</p>').join(''))+
+    (w.faces?.length?group('测量面',w.faces):'<p class="warn">无可核实的关联面</p>')+
+    (w.ends||[]).map((faces,i)=>group('端面 '+(i+1),faces)).join('')+
+    (members.length>1?'<details><summary>关联成员与面号<span>'+members.length+'</span></summary>'+
+      members.map(([id,faces])=>group(id,faces)).join('')+'</details>':'')+
+    (d.derivedFrom?.length?'<p>推导自 '+esc(d.derivedFrom.join(' / '))+'</p>':'')+
+    (w.faces?.length?action('showWitness','高亮所有关联面'):'')+'</div>'
+}
+
 function dimensions(){
   const list=[...doc.overview,...doc.plan,...(doc.tabulated||[]),...(doc.covered||[]),...doc.deferred.map(d=>({...d,waiting:true})),...doc.hiddenDims.map(d=>({...d,hidden:true}))]
   const cats=[...new Set(list.map(d=>d.category))]
   const shown=list.filter(d=>(!category||category===d.category||category==='register'&&d.tabulated||category==='covered'&&d.covered||
-    category==='key'&&['manual','key'].includes(d.need)||category==='aux'&&d.need==='reference'||category==='check'&&(d.waiting||d.hidden||d.reference||d.checkGeometry))&&
+    category==='key'&&['manual','key'].includes(d.need)||category==='aux'&&(d.need==='reference'||d.category==='参考'||d.reference)||
+    category==='check'&&(d.waiting||d.hidden||d.reference||d.checkGeometry||d.need==='verify'||d.witness?.issues?.length))&&
                          (!filter||(d.label+d.refs.join(' ')+d.id).toLowerCase().includes(filter.toLowerCase())))
   const detail=list.find(d=>d.id===selectedDim)
   panel.innerHTML='<div class="items">'+choice('dimFilter','',[['','全部 '+list.length],['key','优先尺寸'],['check','待复核'],['covered','孔表已载 '+(doc.covered?.length||0)],['register','表列 '+(doc.tabulated?.length||0)],['aux','测量参考'],...cats.map(k=>[k,k])],category)+
@@ -205,11 +228,13 @@ function dimensions(){
     el('dimEditor').innerHTML='<div class="focus"><code>'+d.fid+'</code> '+esc(d.label)+'　'+num(d.value)+(d.kind==='angle'?'°':' mm')+
       (d.reason?'<p>'+esc(d.reason)+'</p>':'')+
       (d.evidence?'<p>'+esc(d.evidence.map(v=>v.fid+' · '+v.row+' P'+v.page).join(' / '))+'</p>':'')+
-      '<p>'+esc(f?.type)+' · 关联面 '+(f?.faces.slice(0,5).join(' / ')||'整体')+(d.a?' · '+d.a.map(num).join(', ')+' → '+d.b.map(num).join(', '):'')+'</p>'+
+      '<p>'+esc(f?.type)+(d.a?' · '+d.a.map(num).join(', ')+' → '+d.b.map(num).join(', '):'')+'</p>'+evidenceView(d)+
       '<div class="items">'+choice('dimView','',d.views.map(k=>[k,viewName[k]]),d.view)+
       '<label>偏移 <input id="dimMove" type="number" min="-90" max="90" step="0.5" value="'+(op.offset||0)+'"></label>'+
       '<label><input type="checkbox" id="dimHide" '+(d.hidden?'checked':'')+'>隐藏</label></div>'+
       '<div class="items">'+action('dimApply',d.waiting||d.tabulated||d.covered?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
+    el('dimEditor').querySelectorAll('button[data-face]').forEach(b=>b.onclick=()=>env.mesh([Number(b.dataset.face)]))
+    if(el('showWitness'))el('showWitness').onclick=()=>env.mesh(d.witness.faces)
     const group=doc.deferred.filter(x=>x.refs.includes(d.fid))
     if(group.length>1){
       const priority=document.createElement('button')
@@ -248,10 +273,18 @@ function quality(){
   const items=[['原生总数',s.nativeTotal],['附加原生',s.candidateDrawn],['孔表已载',s.covered],['表列测量',s.tabulated],
     ['必要待排',s.unplacedRequired],['待核候选',s.unconfirmed],['参考待排',s.optional],['手动隐藏',s.hidden],
     ['特征总数',s.features],['仅表列特征',s.tableOnly],['关联异常',s.linkErrors],['缺项',s.missing],['重复',s.duplicate],
-    ['冲突',s.conflicts],['复核提示',s.review],['参考链',s.reference]]
+    ['冲突',s.conflicts],['共投影待核',s.projectionMatches??'—'],['复核提示',s.review],['参考链',s.reference],['原生中参考',s.referenceNative],
+    ['各载体待核',s.verificationNeeded],['盘点异常',s.inventoryErrors],['错误',s.errors]]
+  const names={native:'附加原生',covered:'孔表已载',measured:'表列测量',pending:'尚未入图',hidden:'手动隐藏'}
+  const counts=Object.entries(q.disposition||{}).map(([channel,v])=>
+    '<tr><th scope="row">'+names[channel]+'</th>'+['required','verify','reference','hidden'].map(r=>'<td>'+(v[r]||0)+'</td>').join('')+'</tr>').join('')
   panel.innerHTML='<div class="metric">'+esc(s.result)+'<span>候选入图 '+s.candidateDrawn+' / '+s.candidateTotal+
     (s.coverage==null?'':'　'+s.coverage+'%')+'</span></div><div class="measures">'+items.map(([name,n])=>'<div><strong>'+n+'</strong>'+name+'</div>').join('')+
-    '</div><p>'+esc(q.basis)+'</p><div id="issueEdit"></div><div id="checkList"></div>'
+    '</div><p>'+esc(q.basis)+'</p>'+
+    (counts?'<details><summary>附加候选逐项核算<span>'+s.candidateTotal+'</span></summary>'+
+      '<table style="width:100%;text-align:center;font-size:12px"><thead><tr><th>去向</th><th>必要</th><th>待核</th><th>参考</th><th>隐藏</th></tr></thead><tbody>'+counts+'</tbody></table>'+
+      '<p>合并前 '+(q.ledger.raw??'未知')+'，合并 '+q.ledger.merged+'。总图隐藏 '+s.hiddenNative+' 项另计。缺项按问题记录，可能涉及同一特征。</p></details>':'')+
+    '<div id="issueEdit"></div><div id="checkList"></div>'
   const groups={error:'数值或关联异常',conflict:'排版冲突',missing:'必要尺寸缺项',pending:'待核与参考候选',review:'结构待核实',hidden:'手动隐藏',chain:'参考尺寸链',duplicate:'重复标注'}
   for(const [group,name] of Object.entries(groups)){
     const list=q.issues.filter(e=>e.level===group)

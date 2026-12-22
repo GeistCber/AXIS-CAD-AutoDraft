@@ -17,8 +17,9 @@ def candidates(data,groups,origin,method="mixed"):
     features=data["features"]
     results=[]
     tables=[]
-    seen=set()
-    bygroup={f["group"]:f for f in features if f.get("group")}
+    bygroup={f["group"]:f for f in features if f.get("group") and f.get("hole")}
+    # A reconciled split wall can be appended after its parent array.
+    bygroup.update({f["group"]:f for f in features if f.get("group") and f["type"]=="孔阵列"})
     def add(f,label,a,b,axis=None,kind="linear",view=None,category="结构",**info):
         if axis is not None:
             value=abs(a[axis]-b[axis])
@@ -110,7 +111,9 @@ def candidates(data,groups,origin,method="mixed"):
                 for i in (a,b):
                     span(f,"孔位 "+"XYZ"[i],i,origin[i],o[i],o,view=f["view"],category="定位")
             if name!="通孔":
-                span(f,("孔段跨度" if f["review"] else "盲孔深" if name=="盲孔" else "沉孔深" if name=="圆柱沉孔" else "孔段长"),
+                depth={"盲孔":"盲孔深","圆柱沉孔":"沉孔深"}.get(name)
+                label="孔段跨度" if f["review"] or (depth and not f.get("depthVerified")) else depth or "孔段长"
+                span(f,label,
                      k,p["lo"],p["hi"],moved(o,a,o[a]+p["dia"]/2),category="孔系")
         elif name in ("外圆","轴段","圆柱凸台"):
             circular(f,name+"直径",o,p["dia"]/2)

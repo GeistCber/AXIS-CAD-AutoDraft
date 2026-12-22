@@ -17,10 +17,15 @@ def coordinate_rows(data,rows,origin,groups,method):
         k=f["axis"]
         a,b=AXES[k]
         if "point" in r:
-            match=next((hole for hole in holes if hole.get("group")==f.get("group") and
-                    all(abs(x-y)<.002 for x,y in zip(hole["position"][:2],r["point"]))),None)
-            if match:
-                f=match
+            matches=[hole for hole in holes if hole.get("group")==f.get("group") and
+                    abs(hole["params"]["dia"]-r["dia"])<.0002 and
+                    all(abs(x-y)<.002 for x,y in zip(hole["position"][:2],r["point"]))]
+            if len(matches)!=1:
+                raise ValueError(f"孔表 {r['group']}.{r['n']} 无法唯一关联实体孔壁，请复核孔组")
+            f=matches[0]
+        if not f.get("hole") or not f.get("faces"):
+            raise ValueError("孔表无确定孔壁，请复核来源面")
+        r["faces"]=f["faces"]
         p=f["params"]
         center=r.get("point",[f["position"][a],f["position"][b]])
         r.update(axis=k,source=f["id"],x=rnd(center[0]-origin[a]),y=rnd(center[1]-origin[b]),
@@ -35,6 +40,7 @@ def index_pages(book,rows):
     for n in range(0,len(rows),count):
         page=Additional(book,[])
         page.cells=[]
+        page.hole_rows={}
         book.pages.append(page)
         page.text(37,16,"/   孔位表    "+book.datum["name"],3.5)
         page.text(17,31,"按孔轴读数     Z → X,Y     X → Y,Z     Y → X,Z      /      轴向区间与两平面坐标均相对所选原点",3.2,"NOTE")
@@ -48,6 +54,7 @@ def index_pages(book,rows):
                                        *[fmt(row[k]) for k in ("x","y","dia","low","high","length")]]
             if row:
                 row.update(page=len(book.pages),location=[68,y])
+                page.hole_rows[i]=row
             for j,value in enumerate(vals):
                 page.cells.append((len(page.objects),i,j))
                 page.text(22+j*42,y,value,3.5,"INK" if not row else "DIM",bold=not row)
