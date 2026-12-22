@@ -92,6 +92,7 @@ class Sheet:
         self.views=[]
         self.relations=[]
         self.plan=[]
+        self.tabulated=[]
         self.rows=[]
         self.datum={}
         if self.marked and self.options.get("mode","classic")!="classic" and "features" in data:
@@ -378,6 +379,9 @@ class Page:
         targets={i:d for d in self.dims for i in range(d["start"],d["end"])}
         for index,(kind,layer,v,g) in enumerate(self.objects):
             attr=f' data-id="{g}"' if g else ''
+            if index in getattr(self,"register",{}):
+                rec,_=self.register[index]
+                attr+=f' data-fid="{rec["fid"]}" data-dim="{rec["id"]}"'
             if index in targets:
                 dm=targets[index]
                 attr+=f' data-fid="{dm["fid"]}" data-dim="{dm["id"]}"'

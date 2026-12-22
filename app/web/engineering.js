@@ -9,7 +9,7 @@ let env,doc,opts,featureId,selectedDim
 
 function focus(fid,id,issue){
   const f=doc.features.find(v=>v.id===fid)
-  const dims=[...doc.plan,...doc.overview]
+  const dims=[...doc.plan,...doc.overview,...(doc.tabulated||[])]
   const dm=id?dims.find(v=>v.id===id):dims.find(v=>v.refs.includes(fid))
   const candidate=!dm&&id?[...doc.deferred,...doc.hiddenDims].find(x=>x.id===id):null
   const row=doc.coordinates.find(r=>r.source===fid||r.fid===fid)
@@ -145,6 +145,7 @@ function rules(){
   const sheet=doc.recommendedSheet
   panel.innerHTML='<div class="metric">制图参数<span>主视局部坐标 · mm</span></div><div class="options">'+
     choice('modeChoice','标注密度',[['compact','精简'],['standard','标准'],['detail','详细']],opts.mode)+
+    choice('layoutChoice','图页布局',[['grouped','按特征合并'],['legacy','V2.0.0 原布局']],opts.layout||'grouped')+
     choice('methodChoice','定位方式',[['mixed','组合'],['baseline','基准'],['chain','连续'],['ordinate','坐标'],['symmetric','对称']],opts.method||'mixed')+
     choice('paperChoice','图幅',['A4','A3','A2','A1'].map(x=>[x,x+' 横向']),doc.paper)+
     choice('projectionChoice','对齐投影',[['auto','独立视图'],['first','第一角法'],['third','第三角法']],opts.projection||'auto')+'</div>'+
@@ -173,23 +174,23 @@ function rules(){
       return
     }
     const proj=el('projectionChoice').value
-    env.apply({notes,origin,datum:el('datumChoice').value,mode:el('modeChoice').value,
+    env.apply({notes,origin,datum:el('datumChoice').value,mode:el('modeChoice').value,layout:el('layoutChoice').value,
       method:el('methodChoice').value,paper:el('paperChoice').value,projection:proj==='auto'?undefined:proj})
   }
   el('automatic').onclick=()=>env.apply({edits:{},views:null,section:'auto'})
 }
 
 function dimensions(){
-  const list=[...doc.overview,...doc.plan,...doc.deferred.map(d=>({...d,waiting:true})),...doc.hiddenDims.map(d=>({...d,hidden:true}))]
+  const list=[...doc.overview,...doc.plan,...(doc.tabulated||[]),...doc.deferred.map(d=>({...d,waiting:true})),...doc.hiddenDims.map(d=>({...d,hidden:true}))]
   const cats=[...new Set(list.map(d=>d.category))]
-  const shown=list.filter(d=>(!category||category===d.category||category==='check'&&(d.waiting||d.hidden||d.reference))&&
+  const shown=list.filter(d=>(!category||category===d.category||category==='register'&&d.tabulated||category==='check'&&(d.waiting||d.hidden||d.reference))&&
                          (!filter||(d.label+d.fid+d.id).toLowerCase().includes(filter.toLowerCase())))
   const detail=list.find(d=>d.id===selectedDim)
-  panel.innerHTML='<div class="items">'+choice('dimFilter','',[['','全部 '+list.length],['check','待复核'],...cats.map(k=>[k,k])],category)+
+  panel.innerHTML='<div class="items">'+choice('dimFilter','',[['','全部 '+list.length],['check','待复核'],['register','表列 '+(doc.tabulated?.length||0)],...cats.map(k=>[k,k])],category)+
     '<input id="dimSearch" placeholder="名称或特征编号" value="'+esc(filter)+'" aria-label="搜索尺寸"></div>'+
     '<div id="dimEditor"></div><div id="dimList">'+shown.map(d=>'<button data-feature="'+d.fid+'" data-dim="'+d.id+'">'+
     '<code>'+d.fid+'</code>'+esc(d.label)+'　'+num(d.value)+(d.kind==='angle'?'°':'')+
-    '<em class="'+(d.hidden||d.waiting?'warn':'')+'">'+(d.hidden?'隐藏':d.waiting?(d.ledger?'待排 P'+d.ledger.page:'待排'):(d.reference?'参考 ':'')+'P'+d.page)+'</em></button>').join('')+'</div>'
+    '<em class="'+(d.hidden||d.waiting?'warn':'')+'">'+(d.hidden?'隐藏':d.waiting?(d.ledger?'待排 P'+d.ledger.page:'待排'):(d.tabulated?'表列 ':d.reference?'参考 ':'')+'P'+d.page)+'</em></button>').join('')+'</div>'
   el('dimFilter').onchange=e=>{category=e.target.value;dimensions()}
   el('dimSearch').oninput=e=>{
     filter=e.target.value
@@ -205,7 +206,7 @@ function dimensions(){
       '<div class="items">'+choice('dimView','',d.views.map(k=>[k,viewName[k]]),d.view)+
       '<label>偏移 <input id="dimMove" type="number" min="-90" max="90" step="0.5" value="'+(op.offset||0)+'"></label>'+
       '<label><input type="checkbox" id="dimHide" '+(d.hidden?'checked':'')+'>隐藏</label></div>'+
-      '<div class="items">'+action('dimApply',d.waiting?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
+      '<div class="items">'+action('dimApply',d.waiting||d.tabulated?'优先入图':'应用调整')+action('dimUndo','还原')+'</div></div>'
     const group=doc.deferred.filter(x=>x.refs.includes(d.fid))
     if(group.length>1){
       const priority=document.createElement('button')
@@ -241,7 +242,7 @@ function quality(){
   const q=doc.quality
   if(!q?.summary){panel.innerHTML='<p>请先切换到自动标注。</p>';return}
   const s=q.summary
-  const items=[['特征',s.features],['需标',s.required],['已表达',s.complete],['缺项',s.missing],['重复',s.duplicate],
+  const items=[['附加原生',s.candidateDrawn],['表列',s.tabulated||0],['特征',s.features],['需标',s.required],['已表达',s.complete],['缺项',s.missing],['重复',s.duplicate],
     ['冲突',s.conflicts],['需确认',s.review],['参考链',s.reference]]
   panel.innerHTML='<div class="metric">'+esc(s.result)+'<span>候选入图 '+s.candidateDrawn+' / '+s.candidateTotal+
     (s.coverage==null?'':'　'+s.coverage+'%')+'</span></div><div class="measures">'+items.map(([name,n])=>'<div><strong>'+n+'</strong>'+name+'</div>').join('')+

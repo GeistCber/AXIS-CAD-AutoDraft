@@ -18,6 +18,7 @@ def launch():
     p.add_argument("--only",nargs="+")
     p.add_argument("--evidence-only",action="store_true",help="Do not retain extra DWG tabs after checking the saved copies")
     p.add_argument("--source",default="desktop-product")
+    p.add_argument("--comparison",action="store_true",help="Use staged layout comparisons and frame both sheets")
     p.add_argument("--template",type=Path,default=Path.home()/"AppData/Local/Autodesk/AutoCAD 2023/R24.2/chs/Template/acadiso.dwt")
     p.add_argument("--bin",type=Path,default=ROOT/"bin/Probe")
     args=p.parse_args()
@@ -26,7 +27,8 @@ def launch():
     assert not home.exists()
     source=ROOT/"out"/args.source/"cases"
     inputs=args.only or ["REF-slot","REF-box","REF-boss","REF-dense","BOX905","BOX907","FTC10-B","FTC10-B-Z","AX-160","gt","gt-small","REF-shaft"]
-    assert all(re.fullmatch("[a-zA-Z0-9-]+",v) and (source/v/"web.json").is_file() for v in inputs)
+    meta="layout.json" if args.comparison else "web.json"
+    assert all(re.fullmatch("[a-zA-Z0-9-]+",v) and (source/v/meta).is_file() for v in inputs)
     runtime=home/"bin/Release"
     runtime.mkdir(exist_ok=False,parents=True)
     for f in ("Axis.AutoCAD.dll","Axis.Probe.dll"):
@@ -37,12 +39,14 @@ def launch():
     log=[]
     for code in inputs:
         folder=source/code
-        info=json.loads((folder/"web.json").read_bytes())
+        info=json.loads((folder/meta).read_bytes())
         assert hashlib.sha256((folder/"sheet.dxf").read_bytes()).hexdigest()==info["dxf"]
         bundle=home/"out"/code
         bundle.mkdir(exist_ok=False,parents=True)
         shutil.copyfile(folder/"sheet.dxf",bundle/"sheet.dxf")
-        if not args.evidence_only and code in ("REF-shaft","gt","gt-small","AX-160","BOX905"):
+        if args.comparison:
+            (bundle/"layout.txt").write_text("\t".join(str(int(info[k])) for k in ("focus","pages","register")),encoding="ascii")
+        if not args.evidence_only and (args.comparison or code in ("REF-shaft","gt","gt-small","AX-160","BOX905")):
             (bundle/"keep").touch()
         log.append(code+"\t"+str(info["dimensions"]))
     (home/"cases.tsv").write_text("\n".join(log),encoding="ascii")

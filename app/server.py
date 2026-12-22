@@ -210,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
             meta.update(recommendedSheet=recommend_paper(sheet.data),relationships=sheet.relations,overview=getattr(sheet,"overview",[]),coordinates=sheet.rows,quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,hiddenDims=getattr(sheet,"suppressed",[]),
                         factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
                         cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
-                        deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
+                        tabulated=sheet.tabulated,deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale*sheet.factor),dims=len(sheet.dims))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})

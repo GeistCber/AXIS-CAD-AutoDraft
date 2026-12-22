@@ -53,6 +53,7 @@ def settings(options):
     if not isinstance(options,dict):
         raise ValueError("出图参数无效")
     for key,allowed in (("mode",("classic","standard","detail","compact")),
+                        ("layout",("grouped","legacy")),
                         ("method",("baseline","chain","mixed","ordinate","symmetric")),
                         ("paper",("A4","A3","A2","A1")),("projection",("first","third")),
                         ("section",("auto","half","main","local"))):

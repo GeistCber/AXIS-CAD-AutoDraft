@@ -103,6 +103,52 @@ namespace Axis.Probe
             Snapshot(doc,folder,phase+"-detail");
         }
 
+        // The review run leaves each full DWG framed on the requested sheet.
+        // A two-panel comparison uses both original-scale frames together.
+        static void ShowLayout(Document doc,string folder,string phase)
+        {
+            var spec=Path.Combine(folder,"layout.txt");
+            if(!File.Exists(spec)) return;
+            string[] fields=File.ReadAllText(spec).Trim().Split('\t');
+            int wanted=int.Parse(fields[0]);
+            using(var tx=doc.Database.TransactionManager.StartOpenCloseTransaction())
+            {
+                var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database),OpenMode.ForRead);
+                var objects=model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).ToList();
+                var frames=objects.OfType<Polyline>().Where(p=>p.Layer=="AX_FRAME" && p.NumberOfVertices>=5)
+                    .Select(o=>o.GeometricExtents).OrderBy(e=>e.MinPoint.X).ToList();
+                if(frames.Count!=int.Parse(fields[1])) throw new InvalidDataException("Frame count "+frames.Count);
+                int linked=0;
+                foreach(var t in objects.OfType<DBText>())
+                    using(var info=t.GetXDataForApplication("AXIS_REGISTER"))
+                    {
+                        if(info==null) continue;
+                        if(!t.Visible || string.IsNullOrWhiteSpace(t.TextString) || info.AsArray().Length!=5)
+                            throw new InvalidDataException("Missing register entry");
+                        linked++;
+                    }
+                if(linked!=int.Parse(fields[2])) throw new InvalidDataException("Register count "+linked);
+                var bounds=frames[Math.Max(0,wanted-1)];
+                if(wanted==0) bounds.AddExtents(frames.Last());
+                var size=bounds.MaxPoint-bounds.MinPoint;
+                var center=bounds.MinPoint+size*.5;
+                doc.Editor.SetImpliedSelection(Array.Empty<ObjectId>());
+                using(var view=doc.Editor.GetCurrentView())
+                {
+                    var aspect=view.Width/view.Height;
+                    view.Height=Math.Max(size.Y/.74,size.X*1.06/aspect);
+                    view.Width=view.Height*aspect;
+                    view.ViewDirection=Vector3d.ZAxis;
+                    view.ViewTwist=0;
+                    view.Target=Point3d.Origin;
+                    view.CenterPoint=new Point2d(center.X,center.Y-.10*view.Height);
+                    doc.Editor.SetCurrentView(view);
+                }
+                tx.Commit();
+            }
+            Snapshot(doc,folder,phase+"-layout");
+        }
+
         [CommandMethod("AXISRUNTEST",CommandFlags.Session)]
         public void Run()
         {
@@ -132,6 +178,7 @@ namespace Axis.Probe
                         host.Import();
                         Snapshot(doc,folder,"immediate");
                         Verify(doc,folder,"import",count);
+                        ShowLayout(doc,folder,"import");
                         host.Check();
                         host.WriteDrawing();
                     }
@@ -152,6 +199,7 @@ namespace Axis.Probe
                     {
                         Snapshot(reopened,folder,"opened");
                         Verify(reopened,folder,"reopen",count);
+                        ShowLayout(reopened,folder,"reopen");
                     }
                     if(!File.Exists(Path.Combine(folder,"keep")) && docs.MdiActiveDocument==reopened)
                         reopened.CloseAndDiscard();

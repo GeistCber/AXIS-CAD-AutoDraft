@@ -206,7 +206,8 @@ def host(row,args):
                     env={**os.environ,"AXIS_DLL":plugin.as_posix(),"AXIS_TRACE_LEADERS":"1"})
         log=proc.stdout.decode("utf-16le","replace").replace("\r","")
         brief=[s.strip().split(" file=")[0] for s in log.splitlines() if s.startswith("AXIS_")]
-        row["log"]=[s for s in brief if not s.startswith("AXIS_EDGE ")]
+        row["log"]=[s for s in brief if not s.startswith(("AXIS_EDGE ","AXIS_LABEL "))]
+        row["labelBounds"]=[(v[1],*map(float,v[2:])) for s in brief if s.startswith("AXIS_LABEL ") for v in [s.split()]]
         edges=[(int(i),[float(x),float(y)],[float(u),float(v)]) for i,x,y,u,v in
                re.findall(r"AXIS_EDGE (\d+) ([-.\d]+) ([-.\d]+) ([-.\d]+) ([-.\d]+)",log)]
         row["edges"]=edges

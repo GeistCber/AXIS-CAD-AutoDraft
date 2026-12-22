@@ -28,7 +28,7 @@ def run(plugin,case):
             "/s",str(ROOT/"tools/check_table.scr"),"/l","en-US"],cwd=work,capture_output=True,
             env={**os.environ,"AXIS_DLL":dll.as_posix()},timeout=80,creationflags=subprocess.CREATE_NO_WINDOW)
         log=p.stdout.decode("utf-16le","replace").replace("\r","")
-        count=(expected+21)//22
+        count=len({r["page"] for r in source["coordinates"]})
         print(log[-950:])
         assert p.returncode==0 and f"AXIS_TABLE tables={count} rows={expected}" in log
         assert re.search(r'\("AXIS_NATIVE_TABLE" '+str(count)+r'\)',log)

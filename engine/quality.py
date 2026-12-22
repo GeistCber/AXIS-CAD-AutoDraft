@@ -176,6 +176,12 @@ def inspect(book):
     for r in book.rows:
         drawn[r["fid"]].append("坐标表")
         drawn[r["source"]].extend(["孔径","坐标表","孔段跨度"])
+    for d in book.tabulated:
+        if d["id"] in observed:
+            issue("duplicate","repeated","表列与图面重复",d)
+        observed.add(d["id"])
+        for fid in d["refs"]:
+            drawn[fid].append(d["label"])
     for d in book.deferred+book.suppressed:
         why="手动隐藏" if d in book.suppressed else "待排"
         issue("missing","hidden" if why=="手动隐藏" else "deferred",why+" · "+d["label"],d)
@@ -232,13 +238,13 @@ def inspect(book):
     codes=Counter(x["code"] for x in issues)
     counts=Counter(x["level"] for x in issues)
     completed=sum(f["status"]=="complete" for f in features.values())
-    planned=len(book.plan)+len(book.deferred)+len(book.suppressed)
+    planned=len(book.plan)+len(book.deferred)+len(book.suppressed)+len(book.tabulated)
     summary=dict(features=len(features),required=sum(bool(drawn[k]) or k in missing for k in features),
                  complete=completed,missing=counts["missing"],duplicate=counts["duplicate"],reference=counts["chain"],
                  conflicts=counts["conflict"],review=counts["review"],errors=counts["error"],
                  leaders=codes["leader"],overlaps=codes["text"],outside=codes["outside"],merged=len(book.merged),
-                 candidateTotal=planned,candidateDrawn=len(book.plan),
+                 candidateTotal=planned,candidateDrawn=len(book.plan),tabulated=len(book.tabulated),
                  coverage=round(100*len(book.plan)/planned,1) if planned else None,
                  result="需复核" if issues else "自动检查未发现异常")
-    return dict(summary=summary,issues=issues,basis="附加尺寸已绘制数 / 去重后候选数，未包含未知设计要求。真实覆盖率须有独立真值。",
+    return dict(summary=summary,issues=issues,basis="候选入图率只计附加原生尺寸。表列为按面核算的几何值，待核记录不计入已标注。实际设计覆盖率须对照独立真值。",
                 codes=dict(codes),merged=book.merged)

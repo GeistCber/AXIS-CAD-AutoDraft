@@ -168,6 +168,21 @@ def engineering(book,opts):
             required=[d for d in batch if d["label"] in reserved and d["id"] not in placed]
             if required:
                 batches.append((view,required))
+    book.grouped=opts.get("layout","grouped")=="grouped" and opts.get("mode") in ("standard","detail")
+    from .packing import compose
+    if not (book.grouped and compose(book,batches)):
+        original(book,batches)
+    index_pages(book,rows)
+    from .projections import draw_projection
+    draw_projection(book,opts)
+    from .presentation import supplement
+    supplement(book,opts)
+    if opts.get("mode")!="compact" and opts.get("ledger",True):
+        review_pages(book)
+
+
+def original(book,batches):
+    data=book.data
     book.deferred=[d for d in book.plan if all(d not in batch for _,batch in batches)]
     book.plan=[d for _,batch in batches for d in batch]
     names={"top":"主视","front":"正投影","side":"右视"}
@@ -225,10 +240,3 @@ def engineering(book,opts):
                 pg.text(x,y,"制图复核",4.2,"INK",bold=True)
                 pg.text(x,y+14,f"待排候选   {len(book.deferred)}     /    实体面   {data['faces']}",4,"DIM")
                 pg.text(x,y+26,"详见 engineering.json 的特征与几何关联记录。",3.4,"NOTE")
-    index_pages(book,rows)
-    from .projections import draw_projection
-    draw_projection(book,opts)
-    from .presentation import supplement
-    supplement(book,opts)
-    if opts.get("mode")!="compact" and opts.get("ledger",True):
-        review_pages(book)

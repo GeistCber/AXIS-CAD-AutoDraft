@@ -30,7 +30,9 @@ def coordinate_rows(data,rows,origin,groups,method):
 
 def index_pages(book,rows):
     from .detail import Additional
-    for n in range(0,len(rows),22):
+    count=28 if book.grouped and len(rows)>22 else 22
+    pitch=7.15 if count>22 else 9
+    for n in range(0,len(rows),count):
         page=Additional(book,[])
         page.cells=[]
         book.pages.append(page)
@@ -38,10 +40,10 @@ def index_pages(book,rows):
         page.text(17,31,"按孔轴读数     Z → X,Y     X → Y,Z     Y → X,Z      /      轴向区间与两平面坐标均相对所选原点",3.2,"NOTE")
         page.text(388,31,"mm",3.3,"DIM","end")
         head=["孔号","特征","轴","第一坐标","第二坐标","直径","下界","上界","段长"]
-        for i,row in enumerate([None]+rows[n:n+22]):
-            y=42+i*9
+        for i,row in enumerate([None]+rows[n:n+count]):
+            y=42+i*pitch
             if i%2==0:
-                page.box(17,y-4.5,384,9,"PANEL")
+                page.box(17,y-pitch/2,384,pitch,"PANEL")
             vals=head if not row else [row["group"]+"."+str(row["n"]),row["source"],"XYZ"[row["axis"]],
                                        *[fmt(row[k]) for k in ("x","y","dia","low","high","length")]]
             if row:
@@ -55,6 +57,10 @@ def index_pages(book,rows):
 def review_pages(book):
     from .detail import Additional
     deferred=book.deferred
+    if book.grouped and len(deferred)>12:
+        from .register import schedule
+        if schedule(book):
+            return
     for n in range(0,len(deferred),44):
         page=Additional(book,[])
         book.pages.append(page)

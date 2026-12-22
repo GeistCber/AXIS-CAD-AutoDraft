@@ -253,15 +253,17 @@ namespace Axis.Host
                 foreach(var cells in data.GroupBy(c=>c.page))
                 {
                     int count=cells.Max(c=>c.row)+1;
-                    if(count<2 || count>23 || cells.Count()!=count*9 || cells.Select(c=>(c.row,c.col)).Distinct().Count()!=count*9 ||
+                    if(count<2 || count>29 || cells.Count()!=count*9 || cells.Select(c=>(c.row,c.col)).Distinct().Count()!=count*9 ||
                        cells.Any(c=>c.row<0 || c.col<0 || c.col>8 || c.scale<=0)) continue;
                     var head=cells.Single(c=>c.row==0 && c.col==0);
                     double s=head.scale;
+                    double pitch=head.text.AlignmentPoint.Y-cells.Single(c=>c.row==1 && c.col==0).text.AlignmentPoint.Y;
+                    if(pitch<7*s || pitch>9.1*s) continue;
                     var table=new Table { TableStyle=db.Tablestyle,Layer="AX_DIM" };
                     table.SetSize(count,9);
                     table.UnmergeCells(CellRange.Create(table,0,0,0,8));
-                    table.Position=head.text.AlignmentPoint+new Vector3d(-5*s,4.5*s,0);
-                    table.SetRowHeight(9*s);
+                    table.Position=head.text.AlignmentPoint+new Vector3d(-5*s,pitch/2,0);
+                    table.SetRowHeight(pitch);
                     table.SetColumnWidth(42*s);
                     foreach(var src in cells)
                     {
@@ -327,7 +329,32 @@ namespace Axis.Host
                     .OrderByDescending(x=>x.Tags[1].Value.ToString().StartsWith("D")).ToList();
                 var hit=dimensions.FirstOrDefault(x=>key.Length==0 || x.Tags.Any(t=>
                     t.TypeCode==1000 && String.Equals(t.Value.ToString(),key,StringComparison.OrdinalIgnoreCase)));
-                if(hit==null) {ed.WriteMessage("\nAXIS 未找到关联的尺寸对象。");return;}
+                if(hit==null)
+                {
+                    // Table measurements remain editable DBText. Do not report
+                    // provisional rows as native or approved dimensions.
+                    foreach(ObjectId id in space)
+                    {
+                        if(!(tx.GetObject(id,OpenMode.ForRead) is DBText label)) continue;
+                        using(var info=label.GetXDataForApplication("AXIS_REGISTER"))
+                        {
+                            var fields=info?.AsArray();
+                            if(fields==null || fields.Length!=5 || !fields.Skip(1).Take(2).Any(f=>
+                                String.Equals(f.Value.ToString(),key,StringComparison.OrdinalIgnoreCase))) continue;
+                            var box=label.GeometricExtents;
+                            double pad=label.Height*8;
+                            var border=new Vector3d(pad,pad,0);
+                            FitSheet(ed,new Extents3d(box.MinPoint-border,box.MaxPoint+border));
+                            ed.SetImpliedSelection(new[]{id});
+                            var state=Convert.ToInt32(fields[4].Value)==0 ? "表列" : "待复核";
+                            ed.WriteMessage($"\nAXIS {state} {fields[1].Value} {fields[2].Value}  {label.TextString}\n");
+                            ed.UpdateScreen();
+                            return;
+                        }
+                    }
+                    ed.WriteMessage("\nAXIS 未找到关联的尺寸对象。");
+                    return;
+                }
                 var d=hit.Dim;
                 var extents=d.GeometricExtents;
                 double margin=Math.Max(1,Math.Abs(d.Dimtxt*d.Dimscale)*9);
@@ -364,6 +391,19 @@ namespace Axis.Host
                 doc.Editor.WriteMessage($"\nAXIS_LINKS linked={linked.Count} live={live} errors={mismatches}\n");
                 if (Environment.GetEnvironmentVariable("AXIS_TRACE_LEADERS")=="1")
                 {
+                    foreach (var pair in linked)
+                    {
+                        var labelBlock=(BlockTableRecord)tr.GetObject(pair.Dim.DimBlockId,OpenMode.ForRead);
+                        foreach (ObjectId id in labelBlock)
+                        {
+                            var ent=(Entity)tr.GetObject(id,OpenMode.ForRead);
+                            if (!ent.Visible || !(ent is MText || ent is DBText)) continue;
+                            var ext=ent.GeometricExtents;
+                            doc.Editor.WriteMessage(string.Format(CultureInfo.InvariantCulture,
+                                "\nAXIS_LABEL {0} {1:F5} {2:F5} {3:F5} {4:F5}",pair.Tags[1].Value,
+                                ext.MinPoint.X,ext.MinPoint.Y,ext.MaxPoint.X,ext.MaxPoint.Y));
+                        }
+                    }
                     int index=0;
                     foreach (var dim in dims.OfType<DiametricDimension>())
                     {

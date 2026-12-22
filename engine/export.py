@@ -116,6 +116,7 @@ def dxf(sheet,path):
             "dimtad":1,"dimtxsty":"AX_CN","dimtih":0,"dimtoh":1,"dimdsep":46})
     doc.appids.add("AXIS")
     doc.appids.add("AXIS_CELL")
+    doc.appids.add("AXIS_REGISTER")
     m=doc.modelspace()
     span=420+432*(len(sheet.pages)-1)
     for idx,page in enumerate(sheet.pages):
@@ -157,6 +158,9 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             if index in cells:
                 r,c=cells[index]
                 label.set_xdata("AXIS_CELL",[(1070,offset//432+1),(1070,r),(1070,c),(1040,1/s)])
+            if index in getattr(sheet,"register",{}):
+                rec,pending=sheet.register[index]
+                label.set_xdata("AXIS_REGISTER",[(1000,rec["id"]),(1000,rec["fid"]),(1040,rec["value"]),(1070,int(pending))])
 
     native={dm["start"]:dm for dm in sheet.dims}
     i=0
@@ -200,6 +204,15 @@ def dxf_page(sheet,doc,m,Align,offset,style):
             ent.commit()
             ent.dimension.dxf.dimtype |= 128
         dim=ent.dimension
+        if dm.get("fixed_label"):
+            # DXF flag 128 retains the chosen text point on host regeneration.
+            dim.dxf.dimtype |= 128
+            if dm["kind"]=="linear":
+                dim.set_acad_dstyle(dict(dimtmove=2,dimtad=0,dimtoh=0,dimtih=0))
+            elif dm["kind"]=="angle":
+                dim.set_acad_dstyle(dict(dimtmove=1,dimtad=0))
+            elif dm["kind"]=="radius":
+                dim.set_acad_dstyle(dict(dimtmove=0,dimtad=0,dimtih=1,dimtoh=1))
         dim.set_xdata("AXIS",[(1000,dm["id"]),(1000,dm["fid"]),(1040,float(dm["value"]))]+
                       [(1000,key) for key in dm.get("refs",[])[1:500]])
         measured=dim.get_measurement()
@@ -220,7 +233,7 @@ def export(sheet,folder):
     folder.mkdir(exist_ok=True,parents=True)
     if sheet.quality and sheet.marked:
         import json
-        payload=dict(relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
+        payload=dict(tabulated=sheet.tabulated,relationships=sheet.relations,overview=getattr(sheet,"overview",[]),quality=sheet.quality,notes=sheet.notes,paper=sheet.paper,views=sheet.views,settings=sheet.options,
                      hidden=getattr(sheet,"suppressed",[]),deferred=getattr(sheet,"deferred",[]),features=sheet.data["features"],dimensions=sheet.plan,datum=sheet.datum,coordinates=sheet.rows,
                      native=[{k:d[k] for k in ("id","fid","kind","value")} for d in sheet.dims])
         (folder/"engineering.json").write_text(json.dumps(payload,ensure_ascii=False),encoding="utf-8")
