@@ -142,16 +142,20 @@ const fields={material:'材料',tolerance:'尺寸公差',form:'形位公差',rou
 
 function rules(){
   const datum=doc.datumInfo||{}
+  const sheet=doc.recommendedSheet
   panel.innerHTML='<div class="metric">制图参数<span>主视局部坐标 · mm</span></div><div class="options">'+
     choice('modeChoice','标注密度',[['compact','精简'],['standard','标准'],['detail','详细']],opts.mode)+
     choice('methodChoice','定位方式',[['mixed','组合'],['baseline','基准'],['chain','连续'],['ordinate','坐标'],['symmetric','对称']],opts.method||'mixed')+
     choice('paperChoice','图幅',['A4','A3','A2','A1'].map(x=>[x,x+' 横向']),doc.paper)+
     choice('projectionChoice','对齐投影',[['auto','独立视图'],['first','第一角法'],['third','第三角法']],opts.projection||'auto')+'</div>'+
+    '<p id="sheetSuggestion">按当前图框、外形与标注密度推荐 '+sheet.paper+' '+sheet.orientation+'　'+sheet.scale+'　·　标注字高约 '+sheet.height+' mm</p>'+
+    action('paperSuggest','采用推荐图幅')+
     choice('datumChoice','原点',[['auto','自动推荐'],['custom','手动输入'],...(datum.choices||[]).map(v=>[v.key,v.name+'  ('+v.origin.map(num).join(', ')+')'])],opts.datum||'auto')+
     '<div id="xyz" class="items">'+(datum.origin||[0,0,0]).map((n,i)=>'<label>'+'XYZ'[i]+' <input class="xyz" type="number" step="any" required value="'+n+'"></label>').join('')+'</div>'+
     '<p id="datumReason"></p><details><summary>技术要求 · 人工指定</summary><p>未指定的要求保留待填写。可从原 STEP 读取语义 PMI，核实关联对象后手工填写。</p>'+action('loadPmi','读取 STEP 的 PMI')+'<div id="pmiResults"></div>'+
     Object.entries(fields).map(([k,v])=>'<label class="note">'+v+'<input id="n-'+k+'" maxlength="96" placeholder="待填写" value="'+esc(doc.notes[k])+'"></label>').join('')+'</details>'+
     '<div class="items">'+action('applyRules','重新生成')+action('automatic','恢复自动布局')+'</div><p>重新生成保留同一几何的修改。恢复自动布局将清除手动偏移、换视图和隐藏操作。</p>'
+  el('paperSuggest').onclick=()=>{el('paperChoice').value=sheet.paper}
   el('loadPmi').onclick=readPmi
   const datumChanged=()=>{
     const key=el('datumChoice').value

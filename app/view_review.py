@@ -46,3 +46,23 @@ def review(data):
         r["score"]=round(r["score"]-.12*r["similarity"],4)
     rows.sort(key=lambda r:-r["score"])
     return rows
+
+def recommend_paper(data):
+    """Maximise usable scale up to 1:1, then minimise area. Preserve the title block."""
+    from engine.presentation import PAPERS
+    from engine.sheet import fit_scale,ratio
+    w,h,d=data["size"]
+    limit=min(143/w,146/h,57/d)
+    selections=[]
+    for name,(width,height) in PAPERS.items():
+        for vertical in (False,True):
+            a,b=(height,width) if vertical else (width,height)
+            factor=min(a/420,b/297)
+            # A dense detail sheet needs more than A4's reduced character height.
+            if factor*3.45<2.8 and len(data["features"])>30:
+                continue
+            scale=fit_scale(factor*limit)
+            selections.append((min(scale,1),-width*height,factor,name,vertical,scale))
+    _,_,factor,paper,vertical,scale=max(selections)
+    return dict(paper=paper,orientation="纵向" if vertical else "横向",scale=ratio(scale),
+                height=round(3.45*factor,2))

@@ -61,6 +61,8 @@ def exercise(p):
     p.locator('[data-tab=rules]').click()
     p.locator("#modeChoice").select_option("detail")
     p.locator("#methodChoice").select_option("baseline")
+    p.locator("#paperSuggest").click()
+    expect(p.locator("#paperChoice")).to_have_value("A4")
     p.locator("#paperChoice").select_option("A2")
     p.locator("#projectionChoice").select_option("first")
     p.locator("#datumChoice").select_option("custom")

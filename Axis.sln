@@ -76,6 +76,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Verification", "Verificatio
   tools\reference_targets.json = tools\reference_targets.json
   tools\release_check.py = tools\release_check.py
   tools\check_compare.py = tools\check_compare.py
+  tools\check_start.py = tools\check_start.py
   tools\check_directions.py = tools\check_directions.py
   tools\local_archive.py = tools\local_archive.py
  EndProjectSection
