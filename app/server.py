@@ -183,8 +183,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"key":prepare(q["source"],q["axis"])})
         if path=="/api/preview":
             sheet=sheet_for(q)
-            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology")}
-            meta.update(plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
+            meta={k:v for k,v in sheet.data.items() if k not in ("top","front","side","section","topology","cuts","extraViews")}
+            meta.update(factor=sheet.scale,views=getattr(sheet,"views",[]),availableViews=["side",*sheet.data.get("extraViews",{})],
+                        cutInfo=[{k:v for k,v in c.items() if k!="lines"} for c in sheet.data.get("cuts",[]) if c["lines"]],
+                        deferred=getattr(sheet,"deferred",[]),plan=sheet.plan,datumInfo=sheet.datum,cut=bool(sheet.data["section"]),scale=ratio(sheet.scale),dims=len(sheet.dims))
             meta["pageGroups"]=[[g["id"] for g in page.groups] for page in sheet.pages]
             pages=["".join(page.svg()) for page in sheet.pages]
             return self.send({"meta":meta,"svg":pages[0],"extra":pages[1:]})

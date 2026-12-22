@@ -148,7 +148,9 @@ export class Model {
     this.extent=Math.max(...meta.size)
     this.count=t*3
     gl.bindBuffer(gl.ARRAY_BUFFER,this.vertices)
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data,8,v*7),gl.STATIC_DRAW)
+    this.sourceMesh=new Float32Array(data,8,v*7)
+    this.special=false
+    gl.bufferData(gl.ARRAY_BUFFER,this.sourceMesh,gl.DYNAMIC_DRAW)
     for(const [key,size,off] of [['pos',3,0],['nor',3,12],['group',1,24]]){
       const i=gl.getAttribLocation(this.program,key)
       gl.enableVertexAttribArray(i)
@@ -157,6 +159,19 @@ export class Model {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,this.indices)
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(data,8+v*28,t*3),gl.STATIC_DRAW)
     this.reset()
+  }
+  highlight(faces=[]){
+    if(!this.sourceMesh || (!faces.length && !this.special))return
+    const gl=this.gl, data=faces.length?this.sourceMesh.slice():this.sourceMesh
+    for(const i of faces){
+      const start=this.meta.ranges[i],stop=this.meta.ranges[i+1]
+      for(let v=start;v<stop;v++)data[v*7+6]=65000
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.vertices)
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,data)
+    this.special=!!faces.length
+    this.active=this.special?65000:0
+    this.request()
   }
   reset(){
     this.a=.57

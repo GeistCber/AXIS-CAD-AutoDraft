@@ -157,6 +157,12 @@ def dxf_page(sheet,doc,m,Align,offset,style):
     i=0
     while i<len(sheet.objects):
         if i not in native:
+            kind,layer,values,_=sheet.objects[i]
+            if layer=="HATCH" and i+1<len(sheet.objects) and sheet.objects[i+1][:2]==("path","LINE") and values:
+                from .section_fill import add_hatch
+                if add_hatch(m,sheet.objects[i+1][2],pos,s):
+                    i+=1
+                    continue
             primitive(m,sheet.objects[i])
             i+=1
             continue

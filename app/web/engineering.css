@@ -1,0 +1,24 @@
+#engNav{display:flex;flex-shrink:0;gap:4px;padding:0 14px;min-height:40px;background:#101f2d;border-block:1px solid #354858;overflow:auto}
+#engNav button{flex:1;justify-content:center;color:#adbecb;font-size:13px;border-radius:0;border-bottom:2px solid transparent;padding:8px 3px;white-space:nowrap}
+#engNav button.on{color:#75e1dc;border-bottom-color:#4dcfc9;background:#193342}
+#engNav button:hover,#engPanel button:hover{color:#fff;background:#21465a}
+#engPanel{background:#122331;color:#dce7ee;flex:0 1 clamp(220px,34vh,380px);overflow:auto;padding:12px 16px 20px;font-size:13px;scrollbar-color:#456074 #112130}
+#engPanel p{font-size:12px;line-height:1.7;color:#b1c5d2;margin:6px 0}
+#engPanel details{border-bottom:1px solid #293e50;padding:6px 2px}
+#engPanel summary{cursor:pointer;padding:3px;font-size:13px;letter-spacing:.3px}
+#engPanel summary span{float:right;font-variant-numeric:tabular-nums;color:#6ad8cf}
+#engPanel button{font:inherit;display:flex;align-items:center;gap:9px;border:0;padding:7px 8px;text-align:left;justify-content:flex-start;width:100%;background:transparent;color:#d7e8ef;border-radius:5px;cursor:pointer}
+#engPanel .current{background:#204558;color:white;box-shadow:inset 3px 0 #ffab55}
+#engPanel code{color:#78d9d2;font:12px Consolas,monospace}
+#engPanel em{margin-left:auto;color:#91b0c1;white-space:nowrap;font-size:11px;font-style:normal}
+#engPanel .warn{color:#ffc183}
+#engPanel .metric{display:flex;justify-content:space-between;gap:8px;color:#88d6d2;align-items:center;padding:6px 0}
+#engPanel .items{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:7px 0}
+#engPanel input,#engPanel select{font:inherit;background:#1a3346;color:#f5f9fb;border:1px solid #466173;border-radius:4px;padding:6px}
+#engPanel input[type=checkbox]{accent-color:#48c1bb;vertical-align:middle}
+#engPanel .action{background:#2b5f6a;color:white;width:auto;display:inline-flex;justify-content:center;padding:7px 15px}
+#engPanel .focus{position:sticky;top:-12px;background:#173346;z-index:1;line-height:1.6;padding:7px 10px;border-left:2px solid #e7994a}
+#paper .eng-focus:is(path,circle){stroke:#e66708;stroke-width:.6}
+#paper text.eng-focus{fill:#c24b04;font-weight:700}
+#paper polygon.eng-focus{fill:#e66708}
+@media(max-width:805px){#engPanel{min-height:230px;max-height:320px}#engNav button{font-size:12px}}

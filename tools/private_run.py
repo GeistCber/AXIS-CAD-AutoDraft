@@ -9,7 +9,7 @@ sys.path.insert(0,str(ROOT))
 from app import server
 
 if __name__=="__main__":
-    assert sys.argv[1] in ("interface.py","capture_demo.py")
+    assert sys.argv[1] in ("interface.py","capture_demo.py","engineering_ui.py")
     base=ROOT/".cache"/"client"
     base.mkdir(exist_ok=True,parents=True)
     server.OUT=Path(tempfile.mkdtemp(prefix="exports_",dir=base))

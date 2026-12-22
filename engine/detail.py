@@ -212,3 +212,5 @@ def engineering(book,opts):
                 pg.text(x,y+14,f"待排候选   {len(book.deferred)}     /    实体面   {data['faces']}",4,"DIM")
                 pg.text(x,y+26,"详见 engineering.json 的特征与几何关联记录。",3.4,"NOTE")
     table_pages(book,rows)
+    from .projections import draw_projection
+    draw_projection(book,opts)
