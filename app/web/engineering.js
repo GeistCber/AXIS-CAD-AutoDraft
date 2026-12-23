@@ -121,7 +121,9 @@ export function engineering(m,options,callbacks){
   }
   doc=m
   opts=options
-  if(m.decision?.blocks?.length&&opts.mode!=='classic')tab='qa'
+  // Outline previews have no engineering panel. Keep the user's tab so
+  // returning to the annotated sheet restores the same inspection context.
+  if(m.quality?.summary&&m.decision?.blocks?.length&&opts.mode!=='classic')tab='qa'
   nav.hidden=opts.mode==='classic'
   if(nav.hidden)return
   const score=doc.quality?.summary

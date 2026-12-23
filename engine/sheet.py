@@ -92,6 +92,9 @@ class Sheet:
         self.views=[]
         self.relations=[]
         self.plan=[]
+        # Outline and classic previews skip the engineering scheduler. They
+        # still pass through the same review gate before an export is allowed.
+        self.suppressed=[]
         self.tabulated=[]
         self.covered=[]
         self.rows=[]

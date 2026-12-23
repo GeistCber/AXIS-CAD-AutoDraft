@@ -37,17 +37,42 @@ def exercise(root):
             page=browser.new_page(viewport=dict(width=1560,height=960))
             errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto(url)
+            def preview(action):
+                with page.expect_response("**/api/preview",timeout=120000) as event:
+                    action()
+                assert event.value.ok,event.value.status
+                return event.value.json()["meta"]
+            initial=preview(lambda:page.goto(url))
             expect(page.locator("#paper svg")).to_be_visible(timeout=120000)
             expect(page.locator("#samples")).to_have_value("ax")
             expect(page.locator("#export")).to_be_enabled()
-            expect(page.locator("#count")).to_contain_text("30")
+            # AX-160 standard mode in the engineering release. Count only
+            # plotted measurements, and verify their IDs after a round trip.
+            def measurements(meta):
+                assert not meta["decision"]["blocks"]
+                assert meta["dims"]==meta["quality"]["summary"]["nativeTotal"]==49
+                items=meta["overview"]+meta["plan"]
+                values={d["id"]:(d["fid"],round(d["value"],5)) for d in items}
+                assert len(values)==len(items)==49
+                assert [values["P1N"+str(i)][1] for i in (1,2,3)]==[160,160,52]
+                return values
+            original=measurements(initial)
+            expect(page.locator("#count")).to_have_text("49 项标注")
             assert page.locator("#mesh").evaluate("c=>c.width>0 && c.getContext('webgl2')!==null")
             page.locator('[data-tab=guide]').click()
             expect(page.locator("#engPanel")).to_contain_text("工程出图练习")
+            outline=preview(page.locator("#blank").click)
+            assert outline["dims"]==0 and any(b["code"]=="noAudit" for b in outline["decision"]["blocks"])
+            expect(page.locator("#gate")).to_contain_text("仅轮廓")
+            expect(page.locator("#export")).to_have_text("恢复标注")
+            restored=preview(page.locator("#export").click)
+            assert measurements(restored)==original
+            expect(page.locator("#export")).to_have_text("导出图纸")
+            expect(page.locator("#engPanel")).to_contain_text("工程出图练习")
+            expect(page.locator("#modal")).to_be_hidden()
             assert not errors,errors
             browser.close()
-            print("Clean home, AX-160, 30 native definitions, live WebGL, teaching and launcher reuse OK.")
+            print("AX-160, 49 native definitions, WebGL, teaching, outline recovery and launcher reuse OK.")
     finally:
         if child.poll() is None:
             # This process was created above. The service monitors its launcher.

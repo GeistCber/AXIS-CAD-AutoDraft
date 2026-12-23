@@ -123,12 +123,11 @@ function render({meta:m,svg,extra=[]}){
   params.ticket=m.ticket
   params.revision=m.revision
   const b=m.decision.blocks.length
-  $('gate').textContent=b?'阻断 '+b:'审阅稿 · 质检'
+  $('gate').textContent=!params.marked?'仅轮廓 · 未质检':b?'阻断 '+b:'审阅稿 · 质检'
   $('gate').classList.toggle('blocked',b>0)
   $('export').classList.toggle('blocked',b>0)
-  $('export').setAttribute('aria-disabled',String(!!b))
-  $('export').title=b?'请先处理阻断项':'导出审阅稿'
-  $('export').innerHTML=icon(b?'warn':'download')+(b?'处理阻断':'导出图纸')
+  $('export').title=!params.marked?'恢复自动标注并重新质检':b?'请先处理阻断项':'导出审阅稿'
+  $('export').innerHTML=icon(b?'warn':'download')+(!params.marked?'恢复标注':b?'处理阻断':'导出图纸')
   params.ids??=meta.groups.map(h=>h.id)
   pages=[svg,...extra]
   $('page').replaceChildren(...pages.map((_,i)=>new Option((i+1)+' / '+pages.length,i)))
@@ -419,8 +418,10 @@ async function exportDrawings(){
 $('export').onclick=()=>{
   if(meta?.decision?.blocks?.length){
     if(params?.engineering.mode==='classic'||!params?.marked){
-      change({marked:true,engineering:{...params.engineering,mode:'standard'}})
-      notice('已请求标准模式，复核后可导出审阅稿')
+      const engineering={...params.engineering}
+      if(engineering.mode==='classic')engineering.mode='standard'
+      change({marked:true,centers:true,engineering})
+      notice('已请求重新标注，复核后可导出审阅稿')
     }else $('gate').click()
     return
   }
