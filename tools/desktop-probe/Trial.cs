@@ -192,6 +192,7 @@ namespace Axis.Probe
                 var model=(BlockTableRecord)tx.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database),OpenMode.ForRead);
                 var objects=model.Cast<ObjectId>().Select(id=>tx.GetObject(id,OpenMode.ForRead)).ToList();
                 var d=objects.OfType<RotatedDimension>().First(x=>x.Layer=="AX_DIM");
+                tx.GetObject(d.ObjectId,OpenMode.ForWrite);
                 var key=d.XLine2Point;
                 var edge=objects.OfType<Line>().Where(l=>l.Layer=="AX_LINE" && Math.Abs(l.Delta.X)<.0001)
                     .OrderBy(l=>l.GetClosestPointTo(key,false).DistanceTo(key)).First();
@@ -209,6 +210,48 @@ namespace Axis.Probe
             doc.Editor.Regen();
         }
 
+#if RECHECK
+        // Resume just the scratch experiment, in the same desktop instance.
+        [CommandMethod("AXISRECHECK",CommandFlags.Session)]
+        public void CheckCopy()
+        {
+            var docs=App.DocumentManager;
+            string env=Environment.GetEnvironmentVariable("AXIS_PROBE");
+            if(env==null || !String.Equals(Root.TrimEnd('\\'),Path.GetFullPath(env).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(Report))return;
+            try
+            {
+                Record("RESUME\t"+System.Diagnostics.Process.GetCurrentProcess().Id);
+                foreach(var line in File.ReadAllLines(Path.Combine(Root,"cases.tsv")))
+                {
+                    var entry=line.Split('\t');
+                    var folder=Path.Combine(Out,entry[0]);
+                    if(!File.Exists(Path.Combine(folder,"experiment")))continue;
+                    var dwg=Path.Combine(folder,"AXIS-"+entry[0]+".dwg");
+                    var scratch=Path.Combine(folder,"edit-"+Guid.NewGuid().ToString("N").Substring(0,6)+".dwg");
+                    File.Copy(dwg,scratch,false);
+                    var copy=docs.Open(scratch,false);
+                    docs.MdiActiveDocument=copy;
+                    using(copy.LockDocument())MoveEdge(copy,true);
+                    copy.CloseAndSave(scratch);
+                    var test=docs.Open(scratch,false);
+                    docs.MdiActiveDocument=test;
+                    using(test.LockDocument())MoveEdge(test,false);
+                    test.CloseAndDiscard();
+                    Record("EDIT_FILE\t"+scratch);
+                    var reopened=docs.Open(dwg,false);
+                    docs.MdiActiveDocument=reopened;
+                    using(reopened.LockDocument())
+                    {
+                        Snapshot(reopened,folder,"opened");
+                        Verify(reopened,folder,"reopen",int.Parse(entry[1]));
+                    }
+                }
+                Record("DONE");
+            }
+            catch(System.Exception e){Record("RECHECK_FAILED\t"+e);}
+        }
+#else
         [CommandMethod("AXISRUNTEST",CommandFlags.Session)]
         public void Run()
         {
@@ -310,5 +353,6 @@ namespace Axis.Probe
                 docs.MdiActiveDocument.Editor.WriteMessage("\nAXIS_DESKTOP_ERROR "+e.Message+"\n");
             }
         }
+#endif
     }
 }

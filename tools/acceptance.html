@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AXIS 轴线 · 回归总览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f5;color:#183549;font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}
+header,.flex,.tools,.evidence,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{color:white;background:#0d2638;padding:13px 3vw}header b{font:700 20px "Segoe UI";letter-spacing:2px}header i{width:18px;height:18px;border:4px solid #ffb363;transform:rotate(30deg);border-radius:4px}header span{border-left:1px solid #527083;padding-left:13px;margin-right:auto}header a{color:#bdece7}
+a{color:#006d67;text-decoration:none}a:hover{text-decoration:underline}main{max-width:1650px;margin:0 auto;padding:18px 3vw}
+h1{font-size:23px;margin:0 auto 0 0}p{margin:6px 0}small,.sub{color:#506c80;font-size:12px}.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:15px 0}
+.metrics div,aside,section,article{background:white;border-radius:12px;border:1px solid #d5e2e9;min-width:0;overflow:hidden}
+.metrics div{padding:12px 16px;line-height:1.42}.metrics strong{display:block;font-size:28px;letter-spacing:-.5px;color:#006d67}.metrics .warn,.red{color:#b24421}
+input,select,button{border:1px solid #ccdbe2;background:white;color:#183549;font:inherit;border-radius:7px;padding:6px 10px;min-width:0;max-width:100%;cursor:pointer}
+button:hover{border-color:#008680}input{cursor:text}button.on{color:white;background:#12354b;border-color:#12354b}
+.tools{margin:12px 0}.tools input{flex:1;min-width:164px}.tools a{margin-left:auto}.content{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:14px}.scroll,aside{height:clamp(356px,calc(100vh - 364px),850px);overflow:auto;scrollbar-width:thin}
+aside{padding:15px;overflow-wrap:anywhere}.scroll button{display:grid;grid-template-columns:2.2fr .9fr 1fr .65fr;gap:6px;align-items:center;text-align:left;width:100%;border:none;border-bottom:1px solid #e1eaee;border-radius:0;padding:9px 12px;font-size:13px}
+#cases .titles{position:sticky;top:0;background:#e5edf0;color:#3f5864;cursor:default;z-index:2}.scroll button.active{background:#def2ee;box-shadow:inset 4px 0 #008880}
+.scroll b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}h2{font-size:18px;margin:0}h3{font-size:14px;margin:12px 0 3px}
+.tag{background:#e3f5ef;color:#006458;padding:2px 6px;border-radius:4px;font-size:12px;display:inline-block}.tag.stop{color:#983616;background:#ffede6}
+.evidence{padding:6px 0;border-bottom:1px solid #dae7ec}.evidence a{display:inline-block}
+#detail p{font-size:13px}summary{cursor:pointer;color:#006d67}details{margin:9px 0}details p{background:#f3f7f8;padding:6px 10px;border-radius:5px}
+#detail input{width:100%}article{padding:14px 16px}#shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#shots img{width:100%;max-height:66vh;object-fit:contain;background:#eef3f6}#shots b{display:block;margin-bottom:8px}
+[hidden]{display:none!important}footer{margin-top:14px}.tools label{display:flex;align-items:center;gap:4px}
+@media(max-width:1030px){.content{grid-template-columns:1fr}.scroll{height:280px}aside{height:auto}.metrics{gap:6px}.metrics div{padding:10px}.metrics strong{font-size:23px}}
+@media(max-width:700px){.metrics{grid-template-columns:1fr 1fr}.metrics div:last-child{grid-column:1/3}.metrics div{padding:8px 10px}.metrics strong{font-size:21px}header{font-size:12px;gap:7px}h1{font-size:19px}.scroll button{grid-template-columns:1.35fr .9fr .85fr;font-size:12px}.scroll button span:last-child{display:none}#shots{grid-template-columns:1fr}.tools{gap:6px}select,input,button{font-size:13px}.tools input{width:100%}.tools a{margin:0}}
+</style>
+<header><i></i><b>AXIS</b><span>回归总览</span><a href="index.html">GT 图纸对照 ↗</a><a href="../delivery/AXIS轴线/作品演示.mp4">演示视频 ↗</a></header>
+<main><div class="flex"><h1>机械标注 · 审阅结果</h1><nav><button class="on" id="jobs">逐件核对</button><button id="mobile">界面前后对照</button></nav></div>
+<div id="work"><div class="metrics" id="stats"></div><p id="desc"></p>
+<div class="tools">
+<select id="batch" aria-label="批次"><option value="main">主集 · 377</option><option value="extra">另补测 · 23</option></select>
+<select id="state" aria-label="结果"><option value="">全部状态</option><option value="review">可出审阅稿</option><option value="blocked">已拦截</option><option value="timeout">超时</option><option value="multiple">多实体</option><option value="no_brep">无有效实体</option></select>
+<select id="risk" aria-label="问题"><option value="">全部问题</option><option value="focus">历史重点案例</option><option value="missing">含未表达项</option><option value="error">有错误</option><option value="chain">尺寸链提示</option><option value="truth">有独立真值</option><option value="desk">AutoCAD 桌面</option><option value="core">Core Console</option><option value="trials">多轮复跑</option></select>
+<input type="search" id="search" placeholder="查零件、类别、错误或特征" aria-label="查找样件"><small id="total"></small><button id="clear">清空</button><a href="cases.csv">清单 ↓</a><a href="issues.csv">问题 ↓</a></div>
+<div class="content"><section><div class="scroll" id="cases"></div></section><aside id="detail"></aside></div>
+<footer class="sub">主集与补测分别计数。检查图包含隔离测试中的拦截图。语义核对只比较指定标签、数值和来源条件，整件加工覆盖率未评定。PDF 文字框重叠阈值为较小框面积的 30%。</footer></div>
+<article id="experience" hidden><div class="tools">
+<select id="case" aria-label="复现模型"><option value="wrong">CTC05-A · 端部半径</option><option value="skew">斜槽 · 通槽宽度</option></select>
+<select id="screen" aria-label="屏幕宽度"><option>1280</option><option>1366</option><option>1440</option><option>1920</option><option>390</option></select>
+<span id="screenNote"></span></div><div id="shots"></div><p class="sub">旧图取自原独立审查。新版用同一模型手动隐藏关键尺寸以触发阻断，展示第一条问题与恢复按钮。点击图片查看原尺寸。</p></article>
+</main>
+<script>
+'use strict';
+const db=__REPORT__, $=s=>document.getElementById(s),esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),states={review:'审阅稿',blocked:'已拦截',multiple:'多实体',no_brep:'无实体',timeout:'超时'},kinds={error:'错误',missing:'未表达',review:'需复核',chain:'尺寸链',pending:'待确认'};
+let rows;
+const link=(href,label)=>'<a target="_blank" rel="noopener" href="'+esc(href)+'">'+esc(label)+' ↗</a>';
+function stat(){
+ const m=db.summary[$('batch').value],s=m.states,box=(name,val,foot,warn=false)=>'<div>'+name+'<strong class="'+(warn?'warn':'')+'">'+val+'</strong><small>'+foot+'</small></div>';
+ $('stats').innerHTML=box('输入任务',m.n,m.unique+' 个模型哈希')+box('检查图',s.review+(s.blocked||0),'旧版 '+m.prev[0]+' 份 · 本轮 '+m.pages+' 页')+box('可出审阅稿',s.review,m.reviewMissing+' 份含未表达项')+box('质检拦截',s.blocked||0,'禁止更新默认导入文件',true)+box('未出图',m.n-s.review-(s.blocked||0),'多实体 '+(s.multiple||0)+' · 无实体 '+(s.no_brep||0)+' · 超时 '+s.timeout,true);
+ $('desc').textContent='原生尺寸 '+m.prev[2]+' → '+m.dims+'　 · 　DXF 数值与编号异常 '+m.errors+'　 · 　PDF 文字越界 '+m.out+'，疑似重叠 '+m.pairs+'　 · 　耗时中位数 '+m.times[0]+' 秒';
+}
+function filter(){
+ stat();const s=$('state').value,q=$('search').value.toLowerCase().trim(),t=$('risk').value;
+ rows=db.cases.filter(x=>x.main===($('batch').value==='main')&&(!s||x.state===s)&&(!t||(t==='focus'?x.grade:t==='truth'?x.truth.length+x.checks.length:t==='trials'?x.trials.length:x[t]||x.counts[t]))&&(!q||[x.name,x.kind,x.label,x.err,...x.problems].join(' ').toLowerCase().includes(q)));
+ $('total').textContent=rows.length+' 项';
+ $('cases').innerHTML='<button class="titles" disabled><span>零件 / 原问题</span><span>本轮</span><span>原生尺寸</span><span>用时</span></button>'+rows.map((x,i)=>'<button data-ix="'+i+'"><b title="'+esc(x.name)+'">'+esc(x.name)+'<br><small>'+esc(x.label||x.kind)+'</small></b><span><i style="font-style:normal" class="tag '+(x.state==='review'?'':'stop')+'">'+states[x.state]+'</i></span><span>'+(x.before[1]||'—')+' → '+(x.dims||'—')+'</span><span>'+x.sec.toFixed(1)+' s</span></button>').join('');
+ $('cases').scrollTop=0;if(rows.length)select(0);else $('detail').textContent='未找到记录，请调整筛选条件。';
+}
+function select(i){
+ const x=rows[i],path='../public-step-v3.final/cases/'+encodeURIComponent(x.name)+'/',desk='../desktop-r5/out/'+encodeURIComponent(x.desk)+'/';
+ for(const b of $('cases').querySelectorAll('[data-ix]'))b.classList.toggle('active',+b.dataset.ix===i);
+ const p=s=>'<p>'+esc(s)+'</p>',issueCount=Object.entries(x.counts).map(([k,v])=>(kinds[k]||k)+' '+v).join('　'),html=[];
+ html.push('<h2>'+esc(x.name)+'</h2>',p(states[x.state]+'　请求 '+x.request+' · 实际 '+x.axis+'　页数 '+(x.before[0]||'—')+' → '+(x.pages||'—')));
+ if(x.err)html.push('<p class="red">'+esc(x.err)+'</p>');
+ if(x.state==='blocked')html.push('<b class="red">隔离测试图 · 已拦截，禁止用于生产</b>');
+ html.push('<div class="evidence">',x.old?link(x.old,'旧图'):'',x.dims?link(path+'sheet.pdf',x.state==='blocked'?'查看拦截图':'新图'):'',x.dims?link(path+'decision.json','准入'):'',link(path+'test.json','记录'),x.core?link(path+'reopened.json','后台重开'):'','</div>');
+ if(x.desk)html.push('<div class="evidence">桌面实测 ',link(desk+'immediate.png','导入'),link(desk+'reopen-detail.png','重开局部'),link(desk+'reopen-native.tsv','原生清单'),link(desk+x.dwg,'DWG'),'</div>');
+ if(x.label)html.push('<h3>原独立审查 · '+esc(x.grade+'　'+x.label)+'</h3>',p(x.note));
+ if(x.dims)html.push('<h3>本次复核</h3>',p(issueCount||'无本轮系统提示，仍需工程师核对设计要求。'),p('DXF 原生 '+x.dims+' · 角度 '+x.angles+' · 参考 '+x.refs+' · 表列 '+x.tab+' · 手动隐藏 '+x.hidden),p('PDF 文字 '+x.spans+' 段 · 越界 '+x.out+' · 疑似重叠 '+x.pairs+' · 证据异常 '+x.witnesses));
+ if(x.truth.length)html.push('<h3>预设语义项 · '+x.oldtruth.filter(t=>t[2]).length+' → '+x.truth.filter(t=>t[2]).length+' / '+x.truth.length+'</h3>'+x.truth.map(t=>p(t[0]+'　'+t[1]+'　'+(t[2]||'未匹配'))).join(''));
+ if(x.checks.length)html.push('<details><summary>参数样件核对 · '+x.checks.length+' 项</summary>'+x.checks.map(t=>p(t.target.join(' / ')+'　'+t.status)).join('')+'</details>');
+ if(x.trials.length)html.push('<details><summary>复跑与数值清单 · '+x.trials.length+' 轮</summary>'+x.trials.map(t=>p(t[0]+'　'+(t[1]==='exported'?t[4]+' 页 / '+t[3]+' 项　'+(t[6]?'与终版相同':'与终版不同'):'未生成 · '+t[1])+'　'+t[5]+' s')).join('')+'</details>');
+ if(x.problems.length)html.push('<h3>逐条问题</h3><input id="issue" placeholder="筛选页码 P2、F 编号、尺寸或内容"><div id="notes"></div>');
+ html.push('<p class="sub">STEP SHA-256　'+esc(x.sha)+'</p>');$('detail').innerHTML=html.join('');$('detail').scrollTop=0;
+ if($('issue')){
+ const list=[...x.problems].sort((a,b)=>Object.keys(kinds).indexOf(a[0])-Object.keys(kinds).indexOf(b[0])).map(([k,f,j,msg,id,code])=>[(kinds[k]||k),f,j?'P'+j:'',id,code,msg].filter(Boolean).join(' · '));
+ const refresh=()=>$('notes').innerHTML=list.filter(a=>a.toLowerCase().includes($('issue').value.trim().toLowerCase())).map(p).join('');
+ $('issue').oninput=refresh;refresh()
+ }
+}
+function shots(){
+ const name=$('case').value+'-'+$('screen').value,rec=db.shots.find(t=>t.file===name);
+ $('screenNote').textContent='新版首屏 · '+(rec.ok?'问题与操作均可见':'待复查')+'　定位按钮下沿 '+rec.buttons.at(-1)[2]+' px';
+ $('shots').innerHTML=['old','new'].map((v,i)=>'<div><b>'+(i?'升级后 · 最高优先问题':'升级前 · 原始首屏')+'</b><a target="_blank" href="screen/'+v+'-'+name+'.png"><img alt="工作台实际截图" src="screen/'+v+'-'+name+'.png"></a></div>').join('')
+}
+$('cases').onclick=e=>{const b=e.target.closest('[data-ix]');if(b)select(+b.dataset.ix)};
+for(const k of ['batch','state','risk'])$(k).onchange=filter;
+$('search').oninput=filter;$('clear').onclick=()=>{for(const k of ['state','risk','search'])$(k).value='';filter()};
+for(const k of ['case','screen'])$(k).onchange=shots;
+for(const k of ['jobs','mobile'])$(k).onclick=()=>{const a=k==='jobs';$('work').hidden=!a;$('experience').hidden=a;$('jobs').classList.toggle('on',a);$('mobile').classList.toggle('on',!a);if(!a)shots()};
+filter();
+</script></html>

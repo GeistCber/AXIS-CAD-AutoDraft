@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AXIS 轴线 · 图纸对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f4;color:#142f40;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;--ink:#0d2638;--green:#006e67;--line:#d7e1e6}
+header,.row,.bar,.tray,nav,.tools,.foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:var(--ink);color:#deedf3;padding:13px 2.4vw}header b{font:700 20px "Segoe UI";letter-spacing:2.5px;color:white}header i{width:18px;height:18px;border:4px solid #ffb363;transform:rotate(30deg);border-radius:4px}header span{margin-right:auto;border-left:1px solid #486074;padding-left:14px;margin-left:4px}header a{color:#d5efec;padding:3px 7px}
+a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}button,select,input{background:white;color:var(--ink);border:1px solid var(--line);font:inherit;border-radius:7px;padding:6px 11px;min-width:0;cursor:pointer}
+button.on,button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}button:hover,select:hover{border-color:var(--green)}:focus-visible{outline:3px solid #e99831;outline-offset:1px}button:disabled{opacity:.45;cursor:default}
+main{padding:17px 2.4vw 30px;margin:auto;max-width:2140px}.bar{justify-content:space-between;margin-bottom:15px}.bar strong{font-size:21px;letter-spacing:.5px}.stat{font-size:15px;display:flex;gap:24px;align-items:center}.stat b{font-size:20px}.muted,small{color:#576e7d;font-size:12px}
+.grid{display:grid;grid-template-columns:clamp(234px,19vw,320px) minmax(0,1fr);gap:16px}.sheet,aside,article{background:white;border:1px solid var(--line);border-radius:11px;overflow:hidden;min-width:0}
+aside{display:flex;flex-direction:column;max-height:calc(100vh - 165px);min-height:512px}
+.filters{padding:13px 12px 10px;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+input{cursor:text;grid-column:span 2;width:100%}#list{min-height:0;flex:1;overflow:auto;border-top:1px solid var(--line);scrollbar-width:thin}
+#list button{width:100%;border-radius:0;border:none;border-bottom:1px solid #e1e9ee;padding:11px 13px;text-align:left;display:block;line-height:1.6}
+#list button .row{justify-content:space-between;gap:3px}#list button:hover{background:#f2f8f9}#list button.active{background:#e3f4f1;box-shadow:inset 4px 0 #00796f}#list b{font-weight:600;font-size:15px}#list em{font:600 12px "Microsoft YaHei";color:var(--green)}
+#list strong{font-weight:600;color:#99500b}#list>p{padding:15px}aside .foot{justify-content:space-between;padding:8px;border-top:1px solid var(--line)}
+section{min-width:0}.tray{justify-content:space-between;min-height:40px;margin-bottom:10px}.tray h1{font-size:19px;margin:0}.tray h1 span{font-size:14px;color:var(--green);padding-left:12px}.tools{gap:5px}.tools button{padding:5px 10px;font-size:13px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sheet .row{border-bottom:1px solid var(--line);padding:9px 12px;gap:7px;font-size:13px}.sheet b{margin-right:auto}.sheet select{padding:2px 4px;font-size:12px}
+.paper{position:relative;aspect-ratio:420/297;overflow:hidden;cursor:zoom-in;touch-action:pan-y;background:#f8fbfd}
+.paper.large{cursor:grab;touch-action:none}.paper.large:active{cursor:grabbing}.paper img{position:absolute;display:block;user-select:none}
+.mark{position:absolute;pointer-events:none;border:2px solid #d77900;outline:1px solid white;background:rgba(250,177,66,.08);transform:translate(-50%,-50%);border-radius:5px}
+.anchor{position:absolute;pointer-events:none;width:36px;height:36px;transform:translate(-50%,-50%);border:2px dashed #d97900;border-radius:50%}#p1 .mark{border-color:#009687;background:rgba(0,157,131,.06)}.foot{padding:8px 13px;border-top:1px solid var(--line);justify-content:space-between;font-size:13px}.chip{font-weight:600;color:#93500a}#p1 .chip{color:var(--green)}
+article{margin-top:12px;padding:12px 15px}article p{margin:4px 0;overflow-wrap:anywhere}
+#evidence{color:#3b586b;overflow-wrap:anywhere}#evidence summary{cursor:pointer;color:var(--green);padding:4px 0}.tech{font-family:Consolas,monospace}
+#tips{margin:7px 0}#pages{font-size:13px}.pair div:focus-visible{outline-offset:-4px}#key{color:var(--green)}
+@media(max-width:1140px){.grid{grid-template-columns:215px 1fr;gap:10px}.stat{gap:12px}.bar strong{display:none}.sheet .row{font-size:12px}.sheet .foot{padding:7px;font-size:12px}}
+.move{display:none}@media(max-width:950px){.move{display:inline-block}.grid{display:flex;flex-direction:column}aside{min-height:0;height:290px;max-height:none;order:2}.filters{grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr)}input{grid-column:auto}.stat{font-size:13px}.stat b{font-size:16px}}
+@media(max-width:670px){header{gap:6px;padding:10px 14px}header span{font-size:12px}header a{font-size:12px;padding:0 4px}main{padding:12px}nav{gap:6px}.bar{margin-bottom:8px}.pair{grid-template-columns:1fr;gap:7px}.sheet .row,.foot{padding:5px 10px}.tools{gap:3px}.tools button{padding:5px 7px}.tray h1{font-size:16px}.tray h1 span{font-size:12px}.tray{gap:5px}.stat{flex-wrap:wrap;gap:8px}.filters{grid-template-columns:1fr auto}input{grid-column:span 2}aside{height:365px}.paper.large{height:clamp(130px,22vh,240px);aspect-ratio:auto}.paper:not(.large){aspect-ratio:420/297}.sheet .foot a{padding:0 2px}article{font-size:13px}}
+</style>
+<header><i></i><b>AXIS</b><span>图纸对照</span><a href="regression.html">回归总览 ↗</a><a href="../delivery/AXIS轴线/作品演示.mp4">演示视频 ↗</a></header>
+<main>
+<div class="bar"><nav><strong>原件复核</strong><button id="gt">gt.step</button><button id="gt-small">gt (1).step</button></nav><div id="stat" class="stat"></div></div>
+<div class="grid"><aside><div class="filters"><select id="filter" aria-label="筛选尺寸"></select><small id="count"></small><input id="query" type="search" placeholder="查名称、数值或编号" aria-label="查尺寸"></div>
+<div id="list"></div><div class="foot"><button id="prev">← 上一项</button><small id="pos"></small><button id="next">下一项 →</button></div></aside>
+<section><div class="tray"><h1 id="heading" aria-live="polite"></h1><div class="tools"><button class="move" id="back" aria-label="前一个尺寸">‹</button><button class="move" id="forward" aria-label="后一个尺寸">›</button><button id="overview">总图</button><button id="sheet">整页</button><button id="focus">定位尺寸</button><button id="out" title="缩小">−</button><small id="ratio"></small><button id="in" title="放大">＋</button></div></div>
+<div class="pair" id="compare"></div>
+<article><b id="key"></b><p id="why"></p><details id="evidence"><summary>核对尺寸、模型面与 CAD 记录</summary><div id="info"></div></details></article>
+<p class="muted" id="tips">滚轮同步缩放，拖动可平移。彩框仅用于定位，原图请打开 PDF。选中记录不代表已确认设计意图。</p>
+</section></div></main>
+<script>
+'use strict';
+const data=__MODELS__, $=id=>document.getElementById(id),fmt=(x)=>x.kind==='angle'?+x.value.toFixed(3)+'°':(x.kind==='diameter'||x.label.includes('直径')?'Ø':x.kind==='radius'?'R':'')+(+x.value.toFixed(4))+' mm';
+let name,part,lines,item,index,pages=[1,1],centres,scale,drag;
+const states={'重点 7 项':r=>r.hot,'新增原生':r=>r.handle&&(!r.b||!['图面','总图'].includes(r.b.channel)),'变化项':r=>r.change!=='保留','全量记录':r=>true,'原生尺寸':r=>r.handle,'表列测量':r=>r.c?.channel==='表列','待核与待排':r=>r.c?.channel==='待排或待核','已有表达':r=>r.c?.channel==='已有表达','参考项':r=>r.c?.ref,'典型轮廓':r=>r.c?.example,'壁厚':r=>(r.c?.label||'').includes('壁厚')};
+function current(i){return i?item?.c:item?.b}
+for(let i=0;i<2;i++){
+ $('compare').insertAdjacentHTML('beforeend','<div class="sheet" id="p'+i+'"><div class="row"><b>'+(i?'升级后 · 工程审阅':'升级前 · P0')+'</b><span id="n'+i+'"></span><select aria-label="'+(i?'新':'旧')+'版页码" id="page'+i+'"></select></div><div class="paper" tabindex="0" id="paper'+i+'"><img draggable="false" alt="PDF 图纸" id="img'+i+'"><div class="mark" id="mark'+i+'"></div><div class="anchor" id="anchor'+i+'" hidden></div></div><div class="foot"><span class="chip" id="status'+i+'"></span><span><a target="_blank" id="pdf'+i+'">PDF ↗</a>　<a id="dwg'+i+'">DWG ↓</a></span></div></div>');
+ const box=$('paper'+i);
+ $('page'+i).onchange=e=>{pages[i]=+e.target.value;reset(1,false)};
+ box.onwheel=e=>{if(!item)return;e.preventDefault();zoom(e.deltaY<0?1.25:.8,i,e)};
+ box.onpointerdown=e=>{if(!item)return;drag={x:e.clientX,y:e.clientY,c:centres.map(v=>[...v])};box.setPointerCapture(e.pointerId)};
+ box.onpointermove=e=>{if(!drag||!box.hasPointerCapture(e.pointerId)||scale<=1)return;
+ const w=box.clientWidth*scale;centres=drag.c.map(([x,y])=>[x+(drag.x-e.clientX)*420/w,y+(drag.y-e.clientY)*420/w]);draw()};
+ box.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)zoom(scale<=1?3:.5,i,e);drag=null};
+ box.onpointercancel=()=>drag=null;
+}
+function change(n){
+ name=n;part=data[n];for(const q in data)$(q).classList.toggle('on',n===q);
+ $('stat').innerHTML='<span>原生尺寸　<b>'+part.counts.join(' → ')+'</b></span><span>图纸　<b>'+part.pages.join(' → ')+'</b> 页</span>';
+ $('query').value='';$('filter').replaceChildren();
+ for(const [k,fn] of Object.entries(states)){const len=part.records.filter(fn).length;if(len)$('filter').add(new Option(k+' · '+len,k))}
+ for(let i=0;i<2;i++){
+  $('page'+i).replaceChildren();for(let j=1;j<=part.pages[i];j++)$('page'+i).add(new Option('P'+j+' / '+part.pages[i],j));
+  $('n'+i).textContent=part.counts[i]+' 项';
+  $('dwg'+i).href='../__DESKTOP__/out/'+name+'/'+(i?'AXIS-':'P0-')+name+'.dwg';
+ }
+ filter();
+}
+function filter(){
+ const term=$('query').value.trim().toLowerCase();
+ lines=part.records.filter(states[$('filter').value]).filter(r=>[r.uid,r.handle,r.change,...[r.c,r.b].filter(Boolean).flatMap(d=>[d.fid,d.label,fmt(d),d.reason,d.example])].join(' ').toLowerCase().includes(term));
+ $('count').textContent=lines.length+' 项';$('list').replaceChildren();
+ lines.forEach((r,i)=>{const btn=document.createElement('button'),d=r.c||r.b;
+ btn.innerHTML='<span class="row"><b></b><strong></strong></span><span class="row"><small></small><em></em></span>';
+ btn.querySelector('b').textContent=d.label;btn.querySelector('strong').textContent=fmt(d);btn.querySelector('small').textContent=d.fid+' · '+(d.page?'P'+d.page:'待定');
+ btn.querySelector('em').textContent=r.change==='保留'?d.channel:r.change;btn.onclick=()=>select(i);$('list').append(btn)});
+ $('list').scrollTop=0;if(!lines.length)$('list').innerHTML='<p>无匹配项，请调整筛选或清空搜索。</p>';select(0)
+}
+function select(i){
+ index=i;item=lines[i];$('back').disabled=$('prev').disabled=i<=0;$('forward').disabled=$('next').disabled=i+1>=lines.length;
+ $('pos').textContent=lines.length?i+1+' / '+lines.length:'0 / 0';
+ Array.from($('list').children).forEach((b,j)=>b.classList.toggle('active',!!item&&j===i));
+ const el=$('list').children[i];if(el){const y=el.getBoundingClientRect(),b=$('list').getBoundingClientRect();if(y.top<b.top||y.bottom>b.bottom)$('list').scrollTop+=y.top-b.top-5}
+ $('compare').hidden=!item;$('compare').style.display=item?'':'none';$('heading').textContent='';$('why').textContent='';$('key').textContent='';$('info').replaceChildren();$('ratio').textContent='';
+ if(!item){$('heading').textContent='没有匹配的尺寸';return}
+ const d=item.c||item.b;
+ $('heading').textContent=d.label+'  '+fmt(d);
+ const tag=document.createElement('span');tag.textContent=d.fid+' · '+item.change;$('heading').append(tag);
+ const c=item.c;
+ $('key').textContent=item.hot?'优先补标 · 表列测量已转为图面尺寸':c?.example?(c.example===c.fid?'典型轮廓 · 代表特征 '+c.example:'重复轮廓 · 对照典型特征 '+c.example):c?.ref?'参考尺寸 · 不独立控制加工':item.handle?'原生可编辑尺寸':'审阅记录 · '+d.channel;
+ $('why').textContent=(item.change==='特征编号变化'?'两版记录的孔壁面集合和数值相同，代表特征编号已变化，请核对展开记录。':d.reason||'总图给出零件尺度与主要孔系。')+(c?.example?'　请核对重复项是否具有相同设计要求。':'')+(!item.b?(item.projected?'  旧版没有同编号尺寸。虚线圈表示测量中点在原主视图上的投影。':'  旧版无同编号记录，左侧展示总图。'):'');
+ for(const [ix,f] of [item.b,item.c].entries()){
+  const p=document.createElement('p');p.textContent=(ix?'升级后　':'升级前　')+(f?[f.channel,fmt(f),'记录值 '+f.value,f.fid,('面 '+(f.faces||[]).join(' / ')),f.page?'P'+f.page:'页码未定',f.reason].filter(Boolean).join(' · '):'无同编号记录');$('info').append(p)
+ }
+ const id=document.createElement('p');id.className='tech';id.textContent=item.uid+(item.handle?'　AX_DIM · DWG '+item.handle:'')+'　STEP SHA-256 '+part.hash;$('info').append(id);
+ const a=document.createElement('a');a.href='../__WEB__/cases/'+name+'/engineering.json';a.textContent='打开网页导出记录 ↗';a.target='_blank';$('info').append(a);
+ const b=document.createElement('a');b.href='../__DESKTOP__/out/'+name+'/reopen-native.tsv';b.textContent='　DWG 重开清单 ↓';$('info').append(b);
+ reset(4.2,true)
+}
+function reset(z,locate,total=false){
+ if(!item)return;
+ scale=z;centres=[0,1].map(i=>{const d=current(i);if(total)pages[i]=1;else if(locate)pages[i]=d?.page||1;return d?.point&&d.page===pages[i]?[...d.point]:!i&&item.projected&&pages[i]===1?[...item.projected]:[210,148.5]});draw()
+}
+function zoom(f,i,e){
+ if(!item)return;
+ const z=Math.max(1,Math.min(10,scale*f));
+ if(e){const b=$('paper'+i).getBoundingClientRect(),x=(e.clientX-b.x-b.width/2)*420/b.width,y=(e.clientY-b.y-b.height/2)*420/b.width;centres=centres.map(([a,b])=>[a+x*(1/scale-1/z),b+y*(1/scale-1/z)])}
+ scale=z;draw()
+}
+function draw(){
+ if(!item)return;$('ratio').textContent=Math.round(scale*100)+'%';
+ for(let i=0;i<2;i++){
+ const d=current(i),page=pages[i],on=d?.page===page&&d.point,src=name+i+'/'+page+'.png',pic=$('img'+i),paper=$('paper'+i),mark=$('mark'+i);
+ if(pic.getAttribute('src')!==src)pic.src=src;
+ $('page'+i).value=page;$('pdf'+i).href=name+i+'/sheet.pdf#page='+page;
+ const anchor=$('anchor'+i),pt=i===0&&page===1?item.projected:null;
+ const z=!d&&page===1&&!pt?1:scale;paper.classList.toggle('large',z>1);
+ const w=paper.clientWidth,h=paper.clientHeight,r=z*w/420;
+ if(!r)continue;
+ const corner=(a,l,s)=>Math.max(l-s,Math.min(0,l/2-a*r));
+ const x=corner(centres[i][0],w,r*420),y=corner(centres[i][1],h,r*297);
+ centres[i]=[(w/2-x)/r,(h/2-y)/r];
+ Object.assign(pic.style,{width:z*100+'%',left:x+'px',top:y+'px'});
+ anchor.hidden=!pt;if(pt)Object.assign(anchor.style,{left:x+pt[0]*r+'px',top:y+pt[1]*r+'px'});
+ mark.hidden=!on;if(on)Object.assign(mark.style,{left:(x+d.point[0]*r)+'px',top:(y+d.point[1]*r)+'px',width:Math.max(22,Math.min(w*.85,Math.max(d.channel==='表列'||d.channel==='待排或待核'?Math.min(39,12+d.label.length*3.3+fmt(d).length*.56):16,fmt(d).length*2.2)*r))+'px',height:Math.max(14,7.4*r)+'px'});
+ $('status'+i).textContent=!d?(pt?'原图位置 · 无同编号标注':'无同编号 · 浏览原图'):(on?d.channel+(d.ref?' · 参考':'')+'　'+fmt(d):'浏览图纸 · '+(d.page?'目标在 P'+d.page:'无定位点'))
+ }
+}
+$('filter').onchange=filter;$('query').oninput=filter;$('overview').onclick=()=>reset(1,false,true);$('sheet').onclick=()=>reset(1,false);$('focus').onclick=()=>reset(4.2,true);
+$('in').onclick=()=>zoom(1.3);$('out').onclick=()=>zoom(1/1.3);$('next').onclick=()=>select(index+1);$('prev').onclick=()=>select(index-1);
+$('back').onclick=()=>$('prev').click();$('forward').onclick=()=>$('next').click();
+for(const n in data)$(n).onclick=()=>change(n);window.onresize=draw;
+window.onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};
+change('gt');
+</script></html>

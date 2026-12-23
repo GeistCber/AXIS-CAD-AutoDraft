@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Library</OutputType>
+    <AssemblyName Condition="'$(Recheck)'=='true'">Axis.Recheck</AssemblyName>
+    <DefineConstants Condition="'$(Recheck)'=='true'">$(DefineConstants);RECHECK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../plugin/Axis.AutoCAD.csproj" />
