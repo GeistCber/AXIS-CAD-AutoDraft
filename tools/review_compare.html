@@ -28,7 +28,7 @@ article{margin-top:12px;padding:12px 15px}article p{margin:4px 0;overflow-wrap:a
 .move{display:none}@media(max-width:950px){.move{display:inline-block}.grid{display:flex;flex-direction:column}aside{min-height:0;height:290px;max-height:none;order:2}.filters{grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr)}input{grid-column:auto}.stat{font-size:13px}.stat b{font-size:16px}}
 @media(max-width:670px){header{gap:6px;padding:10px 14px}header span{font-size:12px}header a{font-size:12px;padding:0 4px}main{padding:12px}nav{gap:6px}.bar{margin-bottom:8px}.pair{grid-template-columns:1fr;gap:7px}.sheet .row,.foot{padding:5px 10px}.tools{gap:3px}.tools button{padding:5px 7px}.tray h1{font-size:16px}.tray h1 span{font-size:12px}.tray{gap:5px}.stat{flex-wrap:wrap;gap:8px}.filters{grid-template-columns:1fr auto}input{grid-column:span 2}aside{height:365px}.paper.large{height:clamp(130px,22vh,240px);aspect-ratio:auto}.paper:not(.large){aspect-ratio:420/297}.sheet .foot a{padding:0 2px}article{font-size:13px}}
 </style>
-<header><i></i><b>AXIS</b><span>图纸对照</span><a href="regression.html">回归总览 ↗</a><a href="../delivery/AXIS轴线/作品演示.mp4">演示视频 ↗</a></header>
+<header><i></i><b>AXIS</b><span>图纸对照</span><a href="regression.html">回归总览 ↗</a><a href="coverage.html">覆盖核验 ↗</a><a href="../delivery-voice/AXIS轴线/作品演示.mp4">有声演示 ↗</a></header>
 <main>
 <div class="bar"><nav><strong>原件复核</strong><button id="gt">gt.step</button><button id="gt-small">gt (1).step</button></nav><div id="stat" class="stat"></div></div>
 <div class="grid"><aside><div class="filters"><select id="filter" aria-label="筛选尺寸"></select><small id="count"></small><input id="query" type="search" placeholder="查名称、数值或编号" aria-label="查尺寸"></div>
@@ -132,5 +132,15 @@ $('in').onclick=()=>zoom(1.3);$('out').onclick=()=>zoom(1/1.3);$('next').onclick
 $('back').onclick=()=>$('prev').click();$('forward').onclick=()=>$('next').click();
 for(const n in data)$(n).onclick=()=>change(n);window.onresize=draw;
 window.onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};
-change('gt');
+function showRecord(){
+ const [partId,id]=location.hash.slice(1).split('/');
+ change(Object.hasOwn(data,partId)?partId:'gt');
+ if(!id||!part.records.some(r=>r.uid===id))return;
+ if(!lines.some(r=>r.uid===id)){
+   $('filter').value='全量记录';
+   $('query').value=id;filter()
+ }
+ select(lines.findIndex(r=>r.uid===id));
+}
+window.addEventListener('hashchange',showRecord);showRecord();
 </script></html>

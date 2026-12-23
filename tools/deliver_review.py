@@ -45,6 +45,9 @@ def deliver(film,directory):
     expected={name:sha(f) for name,f in files.items()}
     for f in files.values():inspect(f)
     edit=load(movie/'edit.json')
+    assert edit['movie']==expected['作品演示.mp4'] and len(edit['narration'])==len(edit['clips'])==21
+    assert '普通话' in files['最终Prompt.txt'].read_text(encoding='utf8')
+    assert 'Kokoro' in files['所用模型说明.txt'].read_text(encoding='utf8')
     assert edit['dxf']==load(report/'desktop.json')['REF-counter']['dxf']
     out.mkdir(exist_ok=True)
     z=out/'AXIS轴线.zip'
@@ -60,8 +63,12 @@ def deliver(film,directory):
     assert {p.relative_to(extracted).as_posix():sha(p)for p in extracted.rglob('*') if p.is_file()}==expected
     video=extracted/'作品演示.mp4'
     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
-            'stream=codec_name,width,height,pix_fmt,r_frame_rate,nb_frames:format=duration:format_tags','-of','json',str(video)]))
-    clip,=info['streams']
+            'stream=codec_type,codec_name,width,height,pix_fmt,r_frame_rate,nb_frames,duration,sample_rate,channels:format=duration:format_tags','-of','json',str(video)]))
+    clip,audio=info['streams']
+    assert audio['codec_name']=='aac' and audio['sample_rate']=='48000'
+    from tools.review_audio import inspect_audio
+    sound=inspect_audio(video,edit,Path('out/film3/作品演示.mp4'))
+    print('Audio',len(sound['lines']),sound['inputLUFS'],'LUFS',sound['peakDBTP'],'dBTP, gap',sound['maxPause'],flush=True)
     assert (clip['codec_name'],clip['width'],clip['height'],clip['pix_fmt'],clip['r_frame_rate'])==('h264',1920,1080,'yuv420p','24/1')
     assert 60<=float(info['format']['duration'])<=90 and int(clip['nb_frames'])==edit['frames']==sum(c['frames']for c in edit['clips'])
     assert not re.search(r'(?i)([a-z]:[\\/]|wxid_|xwechat|users[\\/]|@)',str(info))
@@ -69,7 +76,7 @@ def deliver(film,directory):
         capture_output=True,check=True,text=True)
     frames=int(re.findall('(?m)^frame= *([0-9]+)',decoded.stdout)[-1])
     assert frames==edit['frames'] and not decoded.stderr
-    check=dict(zip=sha(z),size=z.stat().st_size,files=expected,crc=True,probe=info,decoded=frames,clips=len(edit['clips']),models={})
+    check=dict(zip=sha(z),size=z.stat().st_size,files=expected,crc=True,probe=info,audio=sound,decoded=frames,clips=len(edit['clips']),models={})
     print('ZIP',z.stat().st_size,'frames',frames,'decode OK',flush=True)
     from tools import regress
     label='eng-package-'+datetime.now().strftime('%Y%m%d-%H%M%S')
@@ -99,6 +106,6 @@ def deliver(film,directory):
         print(n,result['size'],result['pages'],result['dimensions'],receipt['status'],flush=True)
         gc.collect()
     check['run']=label
-    (report/'package.json').write_text(json.dumps(check,ensure_ascii=False,indent=2),encoding='utf8')
+    (report/'package-voice.json').write_text(json.dumps(check,ensure_ascii=False,indent=2),encoding='utf8')
     print('SHA-256',check['zip'])
 if __name__=='__main__':deliver(*sys.argv[1:])

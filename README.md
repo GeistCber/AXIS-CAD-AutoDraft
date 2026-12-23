@@ -2,7 +2,7 @@
 
 **机械标注工程审阅分支**　·　Windows x64　·　AutoCAD 2023　·　STEP 单实体
 
-本地开发机上双击[本轮验收首页](本轮验收.html)观看视频，进入 [GT 对照](out/acceptance/index.html)或[全量回归](out/acceptance/regression.html)。详见[分级验收报告与限制](docs/测试报告/工程标注全量验收.md)。这些本地入口需要同机的验证产物。Git 只保留程序、页面源文件、验证工具和开发文档，客户素材、历史图纸及演示包在本地独立保存。旧版 V2.0.0 的标签保持不变。
+本机打开[本轮验收首页](本轮验收.html)按章节听普通话讲解，或直接打开[有声主片](out/delivery-voice/AXIS轴线/作品演示.mp4)和[新版演示包](out/delivery-voice/AXIS轴线.zip)。[两份 GT 的复核片](out/gt-private-final/作品演示.mp4)仅供内部使用，未放入演示包。[覆盖核验](out/acceptance/coverage.html)可查实印值并跳回[新旧图纸对照](out/acceptance/index.html)。完整任务结果见[全量回归](out/acceptance/regression.html)。详见[分级验收报告与限制](docs/测试报告/工程标注全量验收.md)。这些本地入口需要同机的验证产物。Git 只保留程序、页面源文件、验证工具和开发文档，客户素材、历史图纸及演示包在本地独立保存。旧版 V2.0.0 的标签保持不变。
 
 ### 三分钟练习
 

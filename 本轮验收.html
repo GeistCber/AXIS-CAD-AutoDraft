@@ -17,8 +17,8 @@ footer{padding:16px 0;border-top:1px solid #294153;gap:20px}footer span{margin-r
 </style>
 <header><i></i><b>AXIS 轴线</b><span>机械制图工作台</span><nav><a href="out/acceptance/index.html">GT 图纸对照 ↗</a><a href="out/acceptance/regression.html">回归总览 ↗</a></nav></header>
 <main>
-<figure><div class="viewer"><video controls playsinline preload="metadata" poster="out/take4/01.png" src="out/delivery/AXIS轴线/作品演示.mp4">请打开下方的 MP4 文件。</video></div>
-<figcaption><span>实机画面剪辑　·　中文字幕　·　76.8 秒</span><a href="out/delivery/AXIS轴线/作品演示.mp4">单独播放 MP4 ↗</a></figcaption></figure>
+<figure><div class="viewer"><video aria-label="轴线工作台演示，带普通话旁白" controls playsinline preload="metadata" poster="out/take4/01.png" src="out/delivery-voice/AXIS轴线/作品演示.mp4">请打开下方的 MP4 文件。</video></div>
+<figcaption><span>普通话旁白　·　中文字幕　·　76.8 秒</span><a href="out/delivery-voice/AXIS轴线/作品演示.mp4">播放有声版 MP4 ↗</a></figcaption></figure>
 <aside><small>STEP　/　DXF　/　DWG</small>
 <h1>跟着一条尺寸看完整出图流程</h1>
 <p>观察沉孔深度如何量取、怎样拦截漏标，再到 AutoCAD 中核对同一条 6 mm 尺寸。</p>
@@ -30,7 +30,7 @@ footer{padding:16px 0;border-top:1px solid #294153;gap:20px}footer span{margin-r
 <button data-start="60.62"><time>01:01</time>重开 DWG，检查原生属性</button>
 <a href="out/acceptance/index.html">对照升级前后的 7 项标注 <b>→</b></a>
 </aside></main>
-<footer><span>本地演示　·　审阅图仍需工程师确认</span><a href="out/acceptance/desktop.json">桌面验算</a><a href="out/acceptance/package.json">解压复验</a><a href="out/delivery/AXIS轴线.zip">本地演示包 ↓</a></footer>
+<footer><span>本地演示　·　审阅图仍需工程师确认</span><a href="out/acceptance/coverage.html">覆盖核验</a><a href="out/gt-private-final/作品演示.mp4">GT 复核讲解 · 仅限本机 ↗</a><a href="out/acceptance/package-voice.json">解压复验</a><a href="out/delivery-voice/AXIS轴线.zip">有声演示包 ↓</a></footer>
 <script>
 const player=document.querySelector('video'),steps=[...document.querySelectorAll('[data-start]')];
 function mark(){const i=steps.filter(b=>+b.dataset.start<=player.currentTime+.015).length-1;steps.forEach((b,j)=>b.classList.toggle('on',j===i))}
